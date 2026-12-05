@@ -4,6 +4,8 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - **Story tab** in every project, for planning a narrative game:
