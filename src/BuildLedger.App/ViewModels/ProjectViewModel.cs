@@ -28,6 +28,10 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     public const string Overview = "overview";
     public const string FilesTab = "files";
     public const string BoardTab = "board";
+    public const string StoryTab = "story";
+
+    /// <summary>A story card to select once the Story tab of a freshly opened project page loads.</summary>
+    public static string? PendingStoryCard { get; set; }
 
     public ProjectViewModel(Project p, string? tab)
     {
@@ -58,6 +62,9 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     public bool IsSection => CurrentKind != null;
     public bool IsFiles => Tab == FilesTab;
     public bool IsBoard => Tab == BoardTab;
+    public bool IsStory => Tab == StoryTab;
+    /// <summary>The board and the story need the room: smaller header, no pitch line.</summary>
+    public bool IsCompactHeader => IsBoard || IsStory;
 
     // ---- overview -----------------------------------------------------------
     public ObservableCollection<SectionSummary> Sections { get; } = [];
@@ -88,6 +95,7 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     // ---- files / board -------------------------------------------------------
     [ObservableProperty] GalleryViewModel? files;
     [ObservableProperty] BoardViewModel? board;
+    [ObservableProperty] StoryViewModel? story;
 
     partial void OnSortChanged(OptionItem value) { if (!_loading) { LoadSection(); OnPropertyChanged(nameof(CanReorder)); } }
     partial void OnFilterChanged(string value) { LoadSection(); OnPropertyChanged(nameof(CanReorder)); }
@@ -96,11 +104,15 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
 
     partial void OnTabChanged(string value)
     {
+        Story?.Flush();
+        Board?.SavePositions();
         OnPropertyChanged(nameof(CurrentKind));
         OnPropertyChanged(nameof(IsOverview));
         OnPropertyChanged(nameof(IsSection));
         OnPropertyChanged(nameof(IsFiles));
         OnPropertyChanged(nameof(IsBoard));
+        OnPropertyChanged(nameof(IsStory));
+        OnPropertyChanged(nameof(IsCompactHeader));
         OnPropertyChanged(nameof(DropHint));
         _loading = true;
         Filter = "";
@@ -116,8 +128,9 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     {
         yield return new OptionItem(Overview, "Overview", "");
         foreach (var k in EntryKinds.Sections) yield return new OptionItem(k.Id, k.Plural, k.Glyph, k.Color);
-        yield return new OptionItem(FilesTab, "Files", "");
+        yield return new OptionItem(StoryTab, "Story", "\uE736");
         yield return new OptionItem(BoardTab, "Board", "");
+        yield return new OptionItem(FilesTab, "Files", "");
     }
 
     void LoadHeader()
@@ -135,6 +148,7 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         {
             if (EntryKinds.IsValid(t.Id)) t.Count = counts.GetValueOrDefault(t.Id);
             else if (t.Id == FilesTab) t.Count = Ledger.GetAssets(AssetOwner.Of(Project)).Count;
+            else if (t.Id == StoryTab) t.Count = Ledger.CountCards(Project.Id);
         }
         UpdateCrumbs();
     }
@@ -164,6 +178,16 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
             Board ??= new BoardViewModel(Project);
             Board.Reload();
         }
+        else if (IsStory)
+        {
+            Story ??= new StoryViewModel(Project);
+            Story.Reload();
+            if (PendingStoryCard is { } cardId)
+            {
+                PendingStoryCard = null;
+                Story.ShowCard(cardId);
+            }
+        }
     }
 
     public override void Reload()
@@ -179,8 +203,18 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         LoadTab();
     }
 
-    protected override bool Affects(LedgerChange c) =>
-        c.Kind is not ChangeKind.Templates && (c.Kind == ChangeKind.Board ? !IsBoard : true);
+    protected override bool Affects(LedgerChange c)
+    {
+        if (c.Kind is ChangeKind.Templates or ChangeKind.Scraps or ChangeKind.Panels) return false;
+        if (IsStory)
+        {
+            // The story tab refreshes itself (and skips its own autosaves); the page only follows the project.
+            Story?.OnLedgerChange(c);
+            return c.Kind is ChangeKind.Projects or ChangeKind.All;
+        }
+        // A board saves its own moves and notes.
+        return c.Kind != ChangeKind.Board || !IsBoard;
+    }
 
     // ---- overview -----------------------------------------------------------
 
@@ -374,12 +408,13 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
 
     public override string? DropHint => CurrentKind != null
         ? $"Drop files to create a {CurrentKind.Singular.ToLowerInvariant()} for each"
-        : IsBoard ? "Drop files to create notes on the board" : "Drop files to add them to the project files";
+        : IsBoard || (IsStory && Story?.IsFlow == true) ? "Drop files to pin them on the board" : "Drop files to add them to the project files";
 
     public override async Task AcceptFilesAsync(IReadOnlyList<string> paths)
     {
         if (CurrentKind != null) await Main.CreateEntriesFromFilesAsync(Project.Id, CurrentKind.Id, paths);
-        else if (IsBoard) await Main.CreateEntriesFromFilesAsync(Project.Id, EntryKinds.Note, paths);
+        else if (IsBoard && Board != null) await Board.ImportAndPlaceAsync(paths, null);
+        else if (IsStory && Story?.Flow is { } flow && Story.IsFlow) await flow.ImportAndPlaceAsync(paths, null);
         else
         {
             await Main.ImportAsync(AssetOwner.Of(Project), paths);
@@ -387,5 +422,26 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         }
     }
 
-    protected override void OnDeactivated() => Board?.SavePositions();
+    protected override void OnDeactivated()
+    {
+        Board?.SavePositions();
+        Story?.Flush();
+    }
+
+    public override void Flush()
+    {
+        Board?.SavePositions();
+        Story?.Flush();
+    }
+
+    /// <summary>Switches to the Story tab and selects a card.</summary>
+    public void ShowStoryCard(string cardId)
+    {
+        if (Tab != StoryTab)
+        {
+            PendingStoryCard = cardId;
+            Tab = StoryTab;
+        }
+        else Story?.ShowCard(cardId);
+    }
 }

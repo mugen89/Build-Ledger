@@ -110,8 +110,23 @@ public static class AppServices
 
     public static void SaveSettings()
     {
+        _settingsTimer?.Stop();
         try { SettingsStore.Save(Paths.SettingsPath, Settings); }
         catch (Exception ex) { Log.Error("Saving settings failed", ex); }
+    }
+
+    static System.Windows.Threading.DispatcherTimer? _settingsTimer;
+
+    /// <summary>Saves the settings once things settle (for sliders and other rapid changes).</summary>
+    public static void SaveSettingsSoon()
+    {
+        if (_settingsTimer == null)
+        {
+            _settingsTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _settingsTimer.Tick += (_, _) => SaveSettings();
+        }
+        _settingsTimer.Stop();
+        _settingsTimer.Start();
     }
 
     /// <summary>Runs work on a background thread and reports failures as a toast.</summary>

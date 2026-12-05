@@ -1,7 +1,132 @@
+using Dapper;
+using Microsoft.Data.Sqlite;
+
 namespace BuildLedger.Core.Data;
 
 internal static class Schema
 {
+    /// <summary>
+    /// v2: the Scrambles pile, several boards per project (board_items replaces board_positions),
+    /// storyboard panels and the story outline (lanes and cards).
+    /// </summary>
+    public const string V2 = """
+        CREATE TABLE IF NOT EXISTS scraps (
+            id           TEXT PRIMARY KEY,
+            file_rel     TEXT NOT NULL,
+            discard_rel  TEXT,
+            kind         TEXT NOT NULL DEFAULT 'other',
+            caption      TEXT NOT NULL DEFAULT '',
+            color        TEXT NOT NULL DEFAULT '',
+            width        INTEGER NOT NULL DEFAULT 0,
+            height       INTEGER NOT NULL DEFAULT 0,
+            size_bytes   INTEGER NOT NULL DEFAULT 0,
+            sort_order   INTEGER NOT NULL DEFAULT 0,
+            discarded_at INTEGER,
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS boards (
+            id           TEXT PRIMARY KEY,
+            project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            kind         TEXT NOT NULL DEFAULT 'board',
+            title        TEXT NOT NULL,
+            auto_entries INTEGER NOT NULL DEFAULT 0,
+            sort_order   INTEGER NOT NULL DEFAULT 0,
+            opened_at    INTEGER NOT NULL DEFAULT 0,
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_boards_project ON boards(project_id, kind, sort_order);
+
+        CREATE TABLE IF NOT EXISTS board_items (
+            board_id  TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+            item_id   TEXT NOT NULL,
+            item_type TEXT NOT NULL,
+            x         REAL NOT NULL DEFAULT 0,
+            y         REAL NOT NULL DEFAULT 0,
+            width     REAL NOT NULL DEFAULT 0,
+            hidden    INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (board_id, item_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_board_items_item ON board_items(item_id);
+
+        ALTER TABLE board_notes ADD COLUMN board_id TEXT REFERENCES boards(id) ON DELETE CASCADE;
+
+        CREATE TABLE IF NOT EXISTS story_lanes (
+            id         TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            title      TEXT NOT NULL,
+            color      TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_story_lanes_project ON story_lanes(project_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS story_cards (
+            id         TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            lane_id    TEXT REFERENCES story_lanes(id) ON DELETE SET NULL,
+            kind       TEXT NOT NULL DEFAULT 'beat',
+            title      TEXT NOT NULL DEFAULT '',
+            text       TEXT NOT NULL DEFAULT '',
+            color      TEXT NOT NULL DEFAULT '',
+            entry_id   TEXT,
+            status     TEXT NOT NULL DEFAULT 'idea',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_story_cards_project ON story_cards(project_id, lane_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS story_panels (
+            id          TEXT PRIMARY KEY,
+            entry_id    TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+            asset_id    TEXT,
+            sort_order  INTEGER NOT NULL DEFAULT 0,
+            shot        TEXT NOT NULL DEFAULT '',
+            camera      TEXT NOT NULL DEFAULT '',
+            action      TEXT NOT NULL DEFAULT '',
+            dialogue    TEXT NOT NULL DEFAULT '',
+            sound       TEXT NOT NULL DEFAULT '',
+            notes       TEXT NOT NULL DEFAULT '',
+            duration_ms INTEGER NOT NULL DEFAULT 3000,
+            transition  TEXT NOT NULL DEFAULT '',
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_story_panels_entry ON story_panels(entry_id, sort_order);
+        """;
+
+    /// <summary>
+    /// v2 data step: every project gets a "Main board" that keeps showing all its entries, and takes over
+    /// the positions and sticky notes of the single v1 board.
+    /// </summary>
+    public static void MoveBoardsToV2(SqliteConnection c, SqliteTransaction tx)
+    {
+        var now = Clock.NowMs();
+        foreach (var projectId in c.Query<string>("SELECT id FROM projects", transaction: tx).ToList())
+        {
+            var boardId = Ids.New();
+            c.Execute("""
+                INSERT INTO boards (id, project_id, kind, title, auto_entries, sort_order, opened_at, created_at, updated_at)
+                VALUES (@boardId, @projectId, 'board', 'Main board', 1, 0, 0, @now, @now)
+                """, new { boardId, projectId, now }, tx);
+            c.Execute("""
+                INSERT OR IGNORE INTO board_items (board_id, item_id, item_type, x, y, width, hidden)
+                SELECT @boardId, bp.item_id, 'entry', bp.x, bp.y, 0, 0 FROM board_positions bp
+                WHERE bp.project_id = @projectId AND NOT EXISTS (SELECT 1 FROM board_notes n WHERE n.id = bp.item_id)
+                """, new { boardId, projectId }, tx);
+            c.Execute("UPDATE board_notes SET board_id = @boardId WHERE project_id = @projectId", new { boardId, projectId }, tx);
+            c.Execute("""
+                INSERT OR IGNORE INTO board_items (board_id, item_id, item_type, x, y, width, hidden)
+                SELECT @boardId, n.id, 'note', n.x, n.y, n.width, 0 FROM board_notes n WHERE n.project_id = @projectId
+                """, new { boardId, projectId }, tx);
+        }
+        c.Execute("DROP TABLE IF EXISTS board_positions", transaction: tx);
+    }
+
     public const string V1 = """
         CREATE TABLE IF NOT EXISTS meta (
             key   TEXT PRIMARY KEY,

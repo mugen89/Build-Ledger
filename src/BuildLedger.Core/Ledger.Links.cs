@@ -141,6 +141,8 @@ public sealed partial class Ledger
         var ids = rows.Select(r => r.OtherId).Distinct().ToList();
         var entries = c.Query<Entry>("SELECT * FROM entries WHERE id IN @ids", new { ids }).ToDictionary(x => x.Id);
         var notes = c.Query<BoardNote>("SELECT * FROM board_notes WHERE id IN @ids", new { ids }).ToDictionary(x => x.Id);
+        var cards = c.Query<StoryCard>("SELECT * FROM story_cards WHERE id IN @ids", new { ids }).ToDictionary(x => x.Id);
+        var assets = c.Query<Asset>("SELECT * FROM assets WHERE id IN @ids AND discarded_at IS NULL", new { ids }).ToDictionary(x => x.Id);
         var list = new List<ConnectionView>();
         foreach (var r in rows)
         {
@@ -159,6 +161,23 @@ public sealed partial class Ledger
                 {
                     Id = r.Id, OtherId = note.Id, OtherTitle = TextUtil.Truncate(FirstLine(note.Text), 40),
                     OtherKind = ItemTypes.BoardNote, OtherProjectId = note.ProjectId, Label = r.Label, IsOutgoing = r.IsOutgoing == 1,
+                });
+            }
+            else if (cards.TryGetValue(r.OtherId, out var card))
+            {
+                list.Add(new ConnectionView
+                {
+                    Id = r.Id, OtherId = card.Id,
+                    OtherTitle = string.IsNullOrWhiteSpace(card.Title) ? StoryCardKinds.Get(card.Kind).Name : card.Title,
+                    OtherKind = ItemTypes.Card, OtherProjectId = card.ProjectId, Label = r.Label, IsOutgoing = r.IsOutgoing == 1,
+                });
+            }
+            else if (assets.TryGetValue(r.OtherId, out var asset))
+            {
+                list.Add(new ConnectionView
+                {
+                    Id = r.Id, OtherId = asset.Id, OtherTitle = asset.FileName,
+                    OtherKind = ItemTypes.Asset, OtherProjectId = asset.ProjectId, Label = r.Label, IsOutgoing = r.IsOutgoing == 1,
                 });
             }
         }
@@ -215,6 +234,9 @@ public sealed partial class Ledger
     {
         WriteMirror(GetEntry(a));
         WriteMirror(GetEntry(b));
+        // Connections between story cards are the story's choices: keep _Story.md current.
+        var card = GetCard(a) ?? GetCard(b);
+        if (card != null) WriteStoryMirror(GetProject(card.ProjectId));
         Raise(ChangeKind.Links, a);
         Raise(ChangeKind.Board);
     }

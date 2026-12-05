@@ -80,6 +80,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         isSidebarCollapsed = Settings.SidebarCollapsed;
+        isScramblesOpen = Settings.ScramblesOpen;
         uiScale = Math.Clamp(Settings.UiScale, 0.8, 1.5);
         RefreshSidebar();
         AppServices.LedgerChanged += (_, c) =>
@@ -94,6 +95,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] PageViewModel? currentPage;
     [ObservableProperty] bool isSidebarCollapsed;
+    [ObservableProperty] bool isScramblesOpen;
+
+    /// <summary>The scratch pile shown in the drawer on the right, reachable from every page.</summary>
+    public ScramblesViewModel Scrambles { get; } = new();
     [ObservableProperty] double uiScale = 1;
     [ObservableProperty] int inboxCount;
     [ObservableProperty] int discardCount;
@@ -102,6 +107,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] double busyProgress;
     [ObservableProperty] bool isDropActive;
     [ObservableProperty] LightboxViewModel? lightbox;
+    [ObservableProperty] AnimaticViewModel? animatic;
     [ObservableProperty] ImageEditorViewModel? editor;
     [ObservableProperty] CommandPaletteViewModel? palette;
 
@@ -118,6 +124,12 @@ public sealed partial class MainViewModel : ObservableObject
         AppServices.SaveSettings();
     }
 
+    partial void OnIsScramblesOpenChanged(bool value)
+    {
+        Settings.ScramblesOpen = value;
+        AppServices.SaveSettings();
+    }
+
     partial void OnUiScaleChanged(double value)
     {
         Settings.UiScale = value;
@@ -130,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
         var route = NavRoute.Parse(Settings.LastPage);
         if (route == null || route.Page is PageIds.Settings) route = new NavRoute(PageIds.Home);
         Navigate(route, record: false);
+        Scrambles.Reload();
     }
 
     PageViewModel? CreatePage(NavRoute r) => r.Page switch
@@ -264,6 +277,13 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand] void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+    [RelayCommand] void ToggleScrambles() => IsScramblesOpen = !IsScramblesOpen;
+
+    bool CanDropOnScrambles(object? item) => Scrambles.CanAcceptItem(item);
+
+    /// <summary>Files and entries dropped on "Scrambles" in the sidebar are copied into the pile.</summary>
+    [RelayCommand(CanExecute = nameof(CanDropOnScrambles))]
+    void ScramblesDrop(object? item) => Scrambles.AcceptItem(item);
 
     [RelayCommand] void OpenCrumb(Crumb? c) { if (c?.Route != null) Navigate(c.Route); }
 
@@ -512,9 +532,15 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var assets = await Task.Run(() => Ledger.ImportFiles(owner, paths, collection, progress));
             Shell.CleanupIncoming(paths);
+            if (_importingScrap != null && assets.Count > 0) _scrapUsed = true;
             if (!quiet)
             {
                 if (assets.Count == 0) Toasts.Warn("Nothing was added.");
+                else if (_importingScrap is { } s && assets.Count == 1)
+                {
+                    _scrapOffered = true;
+                    Scrambles.OfferRemoval(s, $"Added {assets[0].FileName}");
+                }
                 else Toasts.Success(assets.Count == 1 ? $"Added {assets[0].FileName}" : $"Added {assets.Count} files");
             }
             return assets;
@@ -554,6 +580,31 @@ public sealed partial class MainViewModel : ObservableObject
         await CurrentPage.AcceptFilesAsync(paths);
     }
 
+    ScrapItem? _importingScrap;
+    bool _scrapUsed, _scrapOffered;
+
+    /// <summary>
+    /// A scrap dragged from the Scrambles onto a page (not onto a board, lane or panel, which take it
+    /// themselves): the page adds its file like a dropped file; the pile keeps it unless "Remove" is clicked.
+    /// </summary>
+    public async Task AcceptScrapAsync(ScrapItem scrap)
+    {
+        if (CurrentPage?.DropHint == null) return;
+        if (!File.Exists(scrap.Path))
+        {
+            Toasts.Warn("That file is no longer in the Scrambles folder.");
+            return;
+        }
+        _importingScrap = scrap;
+        _scrapUsed = _scrapOffered = false;
+        try { await CurrentPage.AcceptFilesAsync([scrap.Path]); }
+        finally
+        {
+            _importingScrap = null;
+            if (_scrapUsed && !_scrapOffered) Scrambles.OfferRemoval(scrap, $"Used “{scrap.FileName}” from the Scrambles");
+        }
+    }
+
     public async Task PasteFilesAsync()
     {
         if (CurrentPage?.DropHint == null) return;
@@ -563,14 +614,27 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ------------------------------------------------------------------ overlays
 
-    public void OpenLightbox(IReadOnlyList<AssetItem> items, AssetItem start)
+    public void OpenLightbox(IReadOnlyList<AssetItem> items, AssetItem start, bool managed = true)
     {
         var images = items.Where(i => i.IsImage).ToList();
         if (images.Count == 0) return;
-        Lightbox = new LightboxViewModel(images, Math.Max(0, images.IndexOf(start)));
+        Lightbox = new LightboxViewModel(images, Math.Max(0, images.IndexOf(start))) { IsManaged = managed };
     }
 
     [RelayCommand] void CloseLightbox() => Lightbox = null;
+
+    /// <summary>Plays a storyboard full-window.</summary>
+    public void OpenAnimatic(AnimaticViewModel animatic)
+    {
+        Animatic?.Stop();
+        Animatic = animatic;
+    }
+
+    public void CloseAnimatic()
+    {
+        Animatic?.Stop();
+        Animatic = null;
+    }
 
     public void OpenEditor(Asset asset)
     {
@@ -602,6 +666,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Dialogs.IsOpen) { Dialogs.CancelTop(); return true; }
         if (Palette != null) { Palette = null; return true; }
         if (Editor != null) { Editor.RequestClose(); return true; }
+        if (Animatic != null) { CloseAnimatic(); return true; }
         if (Lightbox != null) { Lightbox = null; return true; }
         return false;
     }

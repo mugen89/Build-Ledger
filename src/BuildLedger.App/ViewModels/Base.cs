@@ -81,7 +81,11 @@ public abstract partial class PageViewModel : ObservableObject
         if (_active && Affects(change)) ScheduleReload();
     }
 
-    protected virtual bool Affects(LedgerChange change) => true;
+    /// <summary>
+    /// Whether a change calls for a reload. The Scrambles drawer and storyboard panels keep themselves up to date,
+    /// so by default their changes do not reload the page underneath.
+    /// </summary>
+    protected virtual bool Affects(LedgerChange change) => change.Kind is not (ChangeKind.Scraps or ChangeKind.Panels);
 
     protected void ScheduleReload(int ms = 140)
     {

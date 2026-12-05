@@ -11,7 +11,7 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 ## What it does
 
 **Projects and sections**
-- Every project has sections for Characters, Props, Locations, Narrative, Styles, Prompts and Notes, plus a project-wide **Files** area.
+- Every project has sections for Characters, Props, Locations, Narrative, Storyboards, Styles, Prompts and Notes, plus a project-wide **Files** area, a **Story** outline and **Boards**.
 - An **Inbox** holds loose thoughts. Capture from Home or the Inbox (Ctrl+Shift+N), then move them into a project when they're ready.
 - Entries are ordered by **drag and drop**. Each one also has a status (Idea → Draft → In progress → Review → Done), a 5-star rating, tags and pinning.
 
@@ -21,13 +21,29 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
   - Drag files in from Explorer or a browser, or paste with Ctrl+V.
   - Drag to reorder, or drag a file out to Explorer.
   - Pick a cover image and add captions.
+- **Folders** inside a gallery (for example *Scenes / Act I*): nest, rename and move them, and open any of them in Explorer.
 - **Notes** in Markdown with Write / Split / Preview modes and checklists.
 - **History**: automatic snapshots that you can restore at any time.
 
+**Story and storyboards (for narrative games)**
+- A **Story** tab in every project:
+  - **Outline** lanes (acts, chapters, routes) with cards for beats, scenes, choices, endings, twists, gameplay moments and open questions.
+  - A **Flow** canvas where cards connect into branches; the labelled arrows leaving a choice are its options.
+- **Templates** to start from: three acts, a branching game story, Save the Cat!, the Hero's Journey, the story circle, Kishōtenketsu, a quest, a mystery.
+- A **brainstorm panel**: question decks, "what if" prompts made from your own characters and places, twist dice, and a brain dump that turns each line into a card.
+- **Copy for AI** puts your outline and a request (find plot holes, suggest player choices, design endings…) on the clipboard for any AI chat. Nothing is sent anywhere by the app.
+- **Storyboards** on Storyboard and Narrative entries (or any entry, via "Start a storyboard"):
+  - Panels with a picture, shot, camera move, action, dialogue, sound, timing and transition.
+  - An **animatic** player.
+  - A shot list you can copy as a Markdown table.
+
 **Connections and links**
-- Obsidian-style **`[[links]]`**: start typing `[[` for autocomplete, and Ctrl+Click a link to open it. Backlinks appear automatically under "Linked from". Renaming an entry updates every link to it.
+- Obsidian-style **`[[links]]`**: start typing `[[` for autocomplete, and Ctrl+Click a link to open it. Backlinks appear automatically under "Linked from".
 - **Connections** with labels (e.g. *Kael → protects → Seraphine*).
-- **Board**: a canvas per project. Drag cards around, connect them by dragging the ● handle, add sticky notes, and use the spotlight to see what touches what.
+- **Boards**: canvases per project, either automatic (every entry) or hand-picked.
+  - Drag cards around, connect them by dragging the ● handle, add sticky notes, and use the spotlight to see what touches what.
+  - The pull-out **tray** lists entries, files and story cards that are not on the board yet: drag them on, or drag a card back onto the tray to take it off.
+- **Renaming** an entry rewrites its `[[links]]` everywhere, then lists plain-text mentions so you can choose which ones to change too.
 
 **Images**
 - Lightbox viewer with a filmstrip.
@@ -49,6 +65,7 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 - Imported files can be **renamed automatically** with the same tokens, e.g. `{entry}_{date}_{n:000}`.
 
 **Quality of life**
+- **Scrambles** (Ctrl+Shift+S): a scratch drawer on every page for loose ideas, snippets and files (kept in `Vault\_Scrambles`). Drag things out of it onto entries, galleries, boards, storyboards or story lanes.
 - **Command palette** (Ctrl+K): search everything, run commands, or create an entry by typing a name that doesn't exist yet.
 - Back and forward history (Alt+←/→), project shortcuts (Ctrl+1…9), and recent and pinned items on Home.
 - **11 themes**, from deep greens to pure black, plus light, neon and calm ones. You can also override the accent color and set the interface scale, writing font and size, or add your own themes as JSON.
@@ -74,6 +91,7 @@ Data\
 Vault\                 ← the folder database: your files in ordered folders + Markdown copies
   _Inbox\
   _Prompt Library\
+  _Scrambles\          ← the scratch drawer: snippets (.md) and loose files
   _Discards\
   Ashen Crown\
     Ashen Crown.md
@@ -82,7 +100,13 @@ Vault\                 ← the folder database: your files in ordered folders + 
         Kael Varn.md   ← YAML front matter + bio + notes, [[links]] intact
         Art\Kael Varn.png
         References\...
+        Scenes\Act I\...  ← your own gallery folders
     02 Props\ 03 Locations\ 04 Narrative\ 05 Styles\ 06 Prompts\ 07 Notes\
+    08 Storyboards\
+      Opening — Ashfall\
+        Opening — Ashfall.md
+        Panels\...     ← storyboard pictures
+    _Story.md          ← the story outline as Markdown
     _Project Files\Images\ Docs\ Audio\ ...
 Backups\
 ```
@@ -138,9 +162,11 @@ The output goes to `artifacts\`. Copy `BuildLedger.exe` to any writable folder a
 | Alt+← / Alt+→ | Back / forward |
 | Ctrl+1…9 | Jump to project 1…9 |
 | Ctrl+\\ | Toggle the sidebar |
+| Ctrl+Shift+S | Show or hide the Scrambles |
 | Ctrl+, | Settings |
 | ← → E I Del | Lightbox: browse, edit, info, discard |
 | Ctrl+Z / Ctrl+S / Enter | Image editor: undo, save copy, apply crop |
+| Space ← → Home C R | Animatic: play / pause, step, restart, captions, loop |
 | Esc | Close dialogs and overlays |
 
 ## Custom themes
@@ -189,14 +215,14 @@ new(2, "Entries get a mood", "ALTER TABLE entries ADD COLUMN mood TEXT NOT NULL 
 The app can render any page to a PNG without showing a window. This is useful for checking layouts:
 
 ```powershell
-BuildLedger.exe --root D:\tmp\bl --demo --page entry:@character:gallery --screenshot out.png [--theme paper] [--size 1440x900] [--overlay palette|newentry|lightbox|editor|confirm|toast]
+BuildLedger.exe --root D:\tmp\bl --demo --page entry:@character:gallery --screenshot out.png [--theme paper] [--size 1440x900] [--overlay palette|newentry|lightbox|editor|confirm|toast|scrambles|rename|flow|storycard|ideas|tray-files|panel|animatic]
 ```
 
 WPF binding errors for that page are written to `out.png.bindings.txt`.
 
 ## Ideas for later
 
-- Timeline view for narrative beats
+- A timeline view of story cards by in-world date
 - Relationship map across projects
 - Export a character sheet as PDF
 - Optional sync helpers for cloud folders

@@ -7,6 +7,7 @@ using BuildLedger.App.Infrastructure;
 using BuildLedger.App.Services;
 using BuildLedger.Core;
 using BuildLedger.Core.Models;
+using BuildLedger.Core.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -24,6 +25,8 @@ public sealed partial class LightboxViewModel : ObservableObject
     }
 
     public IReadOnlyList<AssetItem> Items { get; }
+    /// <summary>False for pictures that are not files of an entry (e.g. the Scrambles): no edit, cover or discard.</summary>
+    public bool IsManaged { get; init; } = true;
     [ObservableProperty] int index;
     [ObservableProperty] BitmapSource? image;
     [ObservableProperty] bool isLoading;
@@ -61,7 +64,7 @@ public sealed partial class LightboxViewModel : ObservableObject
     [RelayCommand] void Next() { if (Items.Count > 1) Index = (Index + 1) % Items.Count; }
     [RelayCommand] void Prev() { if (Items.Count > 1) Index = (Index - 1 + Items.Count) % Items.Count; }
     [RelayCommand] void Close() => AppServices.Main.Lightbox = null;
-    [RelayCommand] void Edit() => AppServices.Main.OpenEditor(Current.Asset);
+    [RelayCommand] void Edit() { if (IsManaged) AppServices.Main.OpenEditor(Current.Asset); }
     [RelayCommand] void OpenExternal() => Shell.Open(Current.Path);
     [RelayCommand] void Reveal() => Shell.Reveal(Current.Path);
     [RelayCommand] void Copy() => Shell.CopyImage(Current.Path);
@@ -71,6 +74,7 @@ public sealed partial class LightboxViewModel : ObservableObject
     [RelayCommand]
     void SetCover()
     {
+        if (!IsManaged) return;
         var a = Current.Asset;
         if (a.EntryId != null) AppServices.Try(() => AppServices.Ledger.SetEntryCover(a.EntryId, a.Id), "Could not set the cover");
         else if (a.ProjectId != null) AppServices.Try(() => AppServices.Ledger.SetProjectCover(a.ProjectId, a.Id), "Could not set the cover");
@@ -80,6 +84,7 @@ public sealed partial class LightboxViewModel : ObservableObject
     [RelayCommand]
     void Discard()
     {
+        if (!IsManaged) return;
         var item = Current;
         if (!AppServices.Try(() => AppServices.Ledger.DiscardAsset(item.Id), "Could not discard")) return;
         AppServices.Toasts.Undoable($"“{item.FileName}” moved to Discards", () =>
@@ -418,6 +423,25 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
         yield return new PaletteItem { Title = "Go to Discards", Glyph = "", Group = "Go to", Run = () => main.GoDiscardsCommand.Execute(null) };
         yield return new PaletteItem { Title = "Settings", Glyph = "", Group = "Go to", Subtitle = "Ctrl+,", Run = () => main.GoSettingsCommand.Execute(null) };
         yield return new PaletteItem { Title = "Toggle sidebar", Glyph = "", Group = "View", Subtitle = "Ctrl+\\", Run = () => main.ToggleSidebarCommand.Execute(null) };
+        yield return new PaletteItem { Title = main.IsScramblesOpen ? "Hide the Scrambles" : "Show the Scrambles", Glyph = "\uE7B8", Group = "View", Subtitle = "Ctrl+Shift+S", Run = () => main.ToggleScramblesCommand.Execute(null) };
+        yield return new PaletteItem { Title = "Write a snippet to the Scrambles", Glyph = "\uE70B", Group = "Create", Run = () => _ = main.Scrambles.Write() };
+        yield return new PaletteItem { Title = "Open the Scrambles folder", Glyph = "\uE838", Group = "Data", Run = () => main.Scrambles.OpenFolderCommand.Execute(null) };
+        if (main.ActiveProjectId is { } pid && AppServices.Ledger.GetProject(pid) is { } project)
+        {
+            yield return new PaletteItem { Title = $"Open the story of {project.Name}", Subtitle = "Outline, flow and brainstorm", Glyph = "\uE736", Group = "Go to", Run = () => OpenProjectTab(pid, ProjectViewModel.StoryTab) };
+            yield return new PaletteItem { Title = $"Open the board of {project.Name}", Glyph = "\uE81E", Group = "Go to", Run = () => OpenProjectTab(pid, ProjectViewModel.BoardTab) };
+            foreach (var r in StoryTools.AiRequests)
+                yield return new PaletteItem
+                {
+                    Title = $"Copy the story for an AI: {r.Name}", Subtitle = "Your outline and this request, ready to paste into a chat", Glyph = "\uE8C8", Group = "Story",
+                    Run = () => CopyStoryPrompt(pid, r),
+                };
+        }
+        if (main.CurrentPage is EntryViewModel { Storyboard.Panels.Count: > 0 } ev)
+        {
+            yield return new PaletteItem { Title = "Play the animatic", Subtitle = ev.Storyboard.TotalText, Glyph = "\uE786", Group = "Storyboard", Run = () => ev.Storyboard.PlayCommand.Execute(null) };
+            yield return new PaletteItem { Title = "Copy the shot list", Subtitle = "A Markdown table of every panel", Glyph = "\uE8C8", Group = "Storyboard", Run = () => ev.Storyboard.CopyShotListCommand.Execute(null) };
+        }
         foreach (var t in AppServices.Theme.Themes)
             yield return new PaletteItem { Title = $"Theme: {t.Name}", Subtitle = t.Description, Glyph = "", Color = t.Accent, Group = "Theme", Run = () => main.SetTheme(t.Id) };
         yield return new PaletteItem
@@ -434,6 +458,21 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
             },
         };
         yield return new PaletteItem { Title = "Open the data folder", Glyph = "", Group = "Data", Run = () => Shell.Reveal(AppServices.Paths.Root) };
+    }
+
+    static void OpenProjectTab(string projectId, string tab)
+    {
+        var main = AppServices.Main;
+        if (main.CurrentPage is ProjectViewModel pv && pv.Project.Id == projectId) pv.Tab = tab;
+        else main.Navigate(new NavRoute(PageIds.Project, projectId, tab));
+    }
+
+    static void CopyStoryPrompt(string projectId, StoryTools.AiRequest request)
+    {
+        AppServices.Main.CurrentPage?.Flush(); // the card being typed goes in too
+        string? prompt = null;
+        if (AppServices.Try(() => prompt = AppServices.Ledger.BuildStoryPrompt(projectId, request.Instruction, null), "Could not build the prompt") && prompt != null)
+            Shell.CopyText(prompt, $"Copied the prompt for “{request.Name}”: paste it into your AI chat");
     }
 
     void Build()

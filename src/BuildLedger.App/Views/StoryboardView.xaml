@@ -1,0 +1,184 @@
+<UserControl x:Class="BuildLedger.App.Views.StoryboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
+             xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
+             x:Name="Self">
+    <UserControl.Resources>
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource TextBox.Bare}">
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource B.Hover}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource B.Input}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FieldCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="IsEditable" Value="True" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="26" />
+        </Style>
+        <Style x:Key="Badge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7,1,7,2" />
+            <Setter Property="Background" Value="#B3000000" />
+            <Setter Property="Margin" Value="7" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" i:ItemDrop.Command="{Binding DropItemCommand}" PreviewMouseLeftButtonDown="OnRootMouseDown"
+          Focusable="True" FocusVisualStyle="{x:Null}" KeyDown="OnRootKeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!-- toolbar -->
+        <DockPanel Margin="40,12,28,10">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Primary}" Command="{Binding PlayCommand}" CommandParameter="{x:Null}" VerticalAlignment="Top"
+                    ToolTip="Play the panels with their timing and captions">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE768;" Margin="0,0,8,0" Foreground="{DynamicResource B.AccentText}" />
+                    <TextBlock Text="Play animatic" />
+                </StackPanel>
+            </Button>
+            <WrapPanel VerticalAlignment="Center">
+                <Button Style="{StaticResource Btn.Soft}" Command="{Binding AddPanelCommand}" Margin="0,0,6,4" ToolTip="A new panel after the selected one">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE710;" Margin="0,0,7,0" />
+                        <TextBlock Text="Panel" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Btn.Soft}" Command="{Binding AddImagesCommand}" Margin="0,0,6,4" ToolTip="Each picture becomes a panel (copied into the Panels folder)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xEB9F;" Margin="0,0,7,0" />
+                        <TextBlock Text="Add pictures" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Btn.Ghost}" Command="{Binding CopyShotListCommand}" Margin="0,0,2,4" ToolTip="All panels as a Markdown table">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE8C8;" Margin="0,0,7,0" />
+                        <TextBlock Text="Copy shot list" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Btn.Icon}" Content="&#xE838;" Command="{Binding OpenPanelsFolderCommand}" Margin="0,0,14,4" ToolTip="Open the Panels folder" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
+                    <TextBlock Text="Frame" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox ItemsSource="{Binding Aspects}" IsEditable="True" Text="{Binding Aspect, UpdateSourceTrigger=LostFocus}" Width="92"
+                              i:InputBehavior.CommitOnEnter="True" ToolTip="Frame shape of the panels: pick one or type your own (1.85:1). Kept in the entry's Aspect ratio field." />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center" ToolTip="Panel size">
+                    <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE71F;" Foreground="{DynamicResource B.TextFaint}" VerticalAlignment="Center" />
+                    <Slider Width="110" Minimum="200" Maximum="520" Value="{Binding PanelWidth}" Margin="6,0" VerticalAlignment="Center" />
+                    <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE8A3;" Foreground="{DynamicResource B.TextFaint}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding TotalText}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="0,0,0,4" />
+            </WrapPanel>
+        </DockPanel>
+
+        <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}">
+        <Grid Margin="40,4,28,40">
+            <!-- empty -->
+            <Button Style="{StaticResource Btn.Dashed}" Height="220" VerticalAlignment="Top" Command="{Binding AddImagesCommand}"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}">
+                <StackPanel MaxWidth="520">
+                    <TextBlock Style="{StaticResource T.Icon}" FontSize="26" Text="&#xE8B2;" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Drop sketches or frames here" Style="{StaticResource T.H3}" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                    <TextBlock Style="{StaticResource T.Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"
+                               Text="Each picture becomes a panel. Pictures from the gallery and the Scrambles work too. No art yet? Add empty panels and describe the shots." />
+                    <Button Style="{StaticResource Btn.Link}" Content="Add an empty panel" Command="{Binding AddPanelCommand}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+                </StackPanel>
+            </Button>
+
+            <!-- panels -->
+            <ItemsControl x:Name="PanelList" ItemsSource="{Binding Panels}" Focusable="False" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}"
+                          i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.AcceptForeign="True" i:DragReorder.Horizontal="True">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:PanelItem}">
+                        <Border x:Name="card" Width="{Binding DataContext.PanelWidth, ElementName=Self}" Margin="0,0,16,16" CornerRadius="12"
+                                Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" i:MenuBehavior.Source="{Binding}">
+                            <StackPanel>
+                                <!-- picture: drop one here to replace it, double-click to play from here -->
+                                <Grid x:Name="img" Height="{Binding DataContext.ImageHeight, ElementName=Self}" i:Clip.CornerRadius="8" Margin="5,5,5,0"
+                                      Background="{DynamicResource B.Placeholder}" AllowDrop="True" Cursor="SizeAll" ToolTip="Drag to reorder · drop a picture to replace · double-click to play from here"
+                                      ToolTipService.InitialShowDelay="1500" DragEnter="OnImageDragOver" DragOver="OnImageDragOver" DragLeave="OnImageDragLeave" Drop="OnImageDrop"
+                                      i:InputBehavior.DoubleClickCommand="{Binding DataContext.PlayCommand, ElementName=Self}">
+                                    <Image Stretch="UniformToFill" i:Img.Size="720" i:Img.Path="{Binding ImagePath}" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding HasImage, Converter={StaticResource BoolVisInv}}">
+                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="20" Text="&#xEB9F;" Foreground="{DynamicResource B.TextFaint}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Drop a picture" Style="{StaticResource T.Faint}" FontSize="11.5" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding Number}" Foreground="White" FontSize="12" FontWeight="Bold" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding DurationText}" Foreground="#E6FFFFFF" FontSize="11.5" />
+                                    </Border>
+                                    <Border x:Name="dropHint" Visibility="Collapsed" BorderBrush="{DynamicResource B.Accent}" BorderThickness="2" CornerRadius="8"
+                                            Background="#B3000000" IsHitTestVisible="False">
+                                        <TextBlock Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="10" />
+                                    </Border>
+                                </Grid>
+                                <!-- the shot -->
+                                <StackPanel Margin="8,8,8,8">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox Style="{StaticResource FieldCombo}" ItemsSource="{Binding DataContext.ShotSizes, ElementName=Self}"
+                                                  Text="{Binding Shot, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Shot" ToolTip="Shot size" />
+                                        <ComboBox Grid.Column="2" Style="{StaticResource FieldCombo}" ItemsSource="{Binding DataContext.Moves, ElementName=Self}"
+                                                  Text="{Binding Camera, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Camera" ToolTip="Camera move" />
+                                    </Grid>
+                                    <TextBox Style="{StaticResource Field}" Text="{Binding Action, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="40"
+                                             i:Hint.Text="Action: what we see" />
+                                    <Border BorderBrush="{DynamicResource B.Accent}" BorderThickness="2,0,0,0" Margin="2,4,0,0" Padding="4,0,0,0">
+                                        <TextBox Style="{StaticResource Field}" Text="{Binding Dialogue, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" FontStyle="Italic"
+                                                 i:Hint.Text="Dialogue" />
+                                    </Border>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock DockPanel.Dock="Left" Text="♪" Foreground="{DynamicResource B.TextFaint}" VerticalAlignment="Top" Margin="4,3,2,0" />
+                                        <TextBox Style="{StaticResource Field}" Text="{Binding Sound, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Sound / music" />
+                                    </DockPanel>
+                                    <TextBox Style="{StaticResource Field}" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Margin="0,2,0,0"
+                                             Foreground="{DynamicResource B.TextMuted}" i:Hint.Text="Notes" />
+                                    <DockPanel Margin="0,6,0,0">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="Panel options"
+                                                i:MenuBehavior.Source="{Binding}" i:MenuBehavior.OpenOnClick="True" VerticalAlignment="Center" />
+                                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="Seconds on screen">
+                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE916;" Foreground="{DynamicResource B.TextFaint}" VerticalAlignment="Center" />
+                                            <TextBox Style="{StaticResource Field}" Width="40" TextAlignment="Right" Margin="4,0,0,0"
+                                                     Text="{Binding Seconds, UpdateSourceTrigger=LostFocus, StringFormat={}{0:0.#}}" i:InputBehavior.CommitOnEnter="True" />
+                                            <TextBlock Text="s" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="2,0,8,0" />
+                                        </StackPanel>
+                                        <ComboBox Style="{StaticResource FieldCombo}" ItemsSource="{Binding DataContext.Transitions, ElementName=Self}"
+                                                  Text="{Binding Transition, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Transition" ToolTip="Transition into the next panel" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

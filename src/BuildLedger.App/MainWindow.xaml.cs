@@ -37,10 +37,13 @@ public partial class MainWindow : Window
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
-        DragEnter += OnDragOver;
-        DragOver += OnDragOver;
+        Scaled.SizeChanged += (_, _) => UpdateDrawerMode();
+        // Handled drags too: an inner target (a board, a lane, a storyboard panel) shows its own feedback,
+        // so the page-wide overlay hides over it, and every drop resets the overlay.
+        AddHandler(DragEnterEvent, new DragEventHandler(OnDragOver), handledEventsToo: true);
+        AddHandler(DragOverEvent, new DragEventHandler(OnDragOver), handledEventsToo: true);
         DragLeave += (_, _) => _dragLeaveTimer.Start();
-        Drop += OnDrop;
+        AddHandler(DropEvent, new DragEventHandler(OnDrop), handledEventsToo: true);
         StateChanged += (_, _) => UpdateMaximizedState();
         Closing += OnClosing;
         SourceInitialized += (_, _) => UpdateMaximizedState();
@@ -135,13 +138,17 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.CurrentPage):
                 AnimatePageIn();
                 break;
+            case nameof(MainViewModel.IsSidebarCollapsed):
+                Dispatcher.BeginInvoke(UpdateDrawerMode, System.Windows.Threading.DispatcherPriority.Loaded);
+                break;
             case nameof(MainViewModel.Palette) when _vm.Palette == null:
             case nameof(MainViewModel.Lightbox) when _vm.Lightbox == null:
             case nameof(MainViewModel.Editor) when _vm.Editor == null:
+            case nameof(MainViewModel.Animatic) when _vm.Animatic == null:
                 // Give the keyboard back to the page.
                 Dispatcher.BeginInvoke(() => { if (Keyboard.FocusedElement == null || !IsKeyboardFocusWithin) Focus(); }, DispatcherPriority.Input);
                 break;
-            case nameof(MainViewModel.Lightbox) or nameof(MainViewModel.Editor):
+            case nameof(MainViewModel.Lightbox) or nameof(MainViewModel.Editor) or nameof(MainViewModel.Animatic):
                 // Take focus away from page editors so arrow keys / shortcuts go to the overlay.
                 Dispatcher.BeginInvoke(() => { Keyboard.ClearFocus(); Focus(); }, DispatcherPriority.Input);
                 break;
@@ -171,6 +178,17 @@ public partial class MainWindow : Window
     // ------------------------------------------------------------------ keyboard & mouse
 
     static bool IsTyping => Keyboard.FocusedElement is DependencyObject d && Visuals.IsInsideTextInput(d);
+
+    /// <summary>
+    /// The Scrambles drawer has a column of its own while the page keeps enough room; on a narrower window
+    /// it floats over the right edge of the page instead.
+    /// </summary>
+    void UpdateDrawerMode()
+    {
+        double sidebar = Sidebar.IsVisible ? Sidebar.ActualWidth : 0;
+        bool narrow = Scaled.ActualWidth - sidebar - ScramblesHost.Width < 720;
+        Responsive.FloatWhenNarrow(ScramblesHost, narrow, dockedColumn: 2, floatingColumn: 1);
+    }
 
     void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -203,6 +221,22 @@ public partial class MainWindow : Window
             if (ctrl && key == Key.Z) { editor.UndoCommand.Execute(null); e.Handled = true; }
             else if (ctrl && key == Key.S) { editor.SaveCopyCommand.Execute(null); e.Handled = true; }
             else if (key == Key.Enter && editor.IsCropping && !IsTyping) { editor.ApplyCropCommand.Execute(null); e.Handled = true; }
+            return;
+        }
+
+        if (_vm.Animatic is { } an)
+        {
+            switch (key)
+            {
+                case Key.Space or Key.K: an.TogglePlayCommand.Execute(null); break;
+                case Key.Left or Key.PageUp or Key.J: an.PrevCommand.Execute(null); break;
+                case Key.Right or Key.PageDown or Key.L: an.NextCommand.Execute(null); break;
+                case Key.Home: an.RestartCommand.Execute(null); break;
+                case Key.C: an.ToggleCaptionsCommand.Execute(null); break;
+                case Key.R: an.ToggleLoopCommand.Execute(null); break;
+                default: return;
+            }
+            e.Handled = true;
             return;
         }
 
@@ -242,6 +276,9 @@ public partial class MainWindow : Window
                 break;
             case Key.P when shift:
                 _vm.NewProjectCommand.Execute(null);
+                break;
+            case Key.S when shift:
+                _vm.ToggleScramblesCommand.Execute(null);
                 break;
             case Key.OemPipe or Key.Oem5 or Key.OemBackslash:
                 _vm.ToggleSidebarCommand.Execute(null);
@@ -285,10 +322,21 @@ public partial class MainWindow : Window
     bool CanAcceptExternal(DragEventArgs e) =>
         !e.Data.GetDataPresent(DragReorder.Format) && _vm.DropHint != null && _vm.Editor == null && !AppServices.Dialogs.IsOpen && Shell.HasDroppableData(e.Data);
 
+    /// <summary>A scrap from the Scrambles let go over a page that takes files.</summary>
+    ScrapItem? DraggedScrap(DragEventArgs e) =>
+        _vm.DropHint != null && _vm.Editor == null && !AppServices.Dialogs.IsOpen && e.Data.GetDataPresent(DragReorder.Format)
+            ? e.Data.GetData(DragReorder.Format) as ScrapItem
+            : null;
+
     void OnDragOver(object sender, DragEventArgs e)
     {
-        if (e.Handled) return;
-        if (!CanAcceptExternal(e))
+        if (e.Handled)
+        {
+            _dragLeaveTimer.Stop();
+            _vm.IsDropActive = false;
+            return;
+        }
+        if (!CanAcceptExternal(e) && DraggedScrap(e) == null)
         {
             if (!e.Data.GetDataPresent(DragReorder.Format)) e.Effects = DragDropEffects.None;
             return;
@@ -303,7 +351,14 @@ public partial class MainWindow : Window
     {
         _dragLeaveTimer.Stop();
         _vm.IsDropActive = false;
-        if (e.Handled || !CanAcceptExternal(e)) return;
+        if (e.Handled) return;
+        if (DraggedScrap(e) is { } scrap)
+        {
+            e.Handled = true;
+            await _vm.AcceptScrapAsync(scrap);
+            return;
+        }
+        if (!CanAcceptExternal(e)) return;
         e.Handled = true;
         try
         {

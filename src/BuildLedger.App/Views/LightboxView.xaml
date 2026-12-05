@@ -58,13 +58,16 @@
                 </TextBlock>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource LbBtn}" Content="&#xE70F;" Command="{Binding EditCommand}" ToolTip="Edit: crop, rotate, adjust (E)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE70F;" Command="{Binding EditCommand}" ToolTip="Edit: crop, rotate, adjust (E)"
+                        Visibility="{Binding IsManaged, Converter={StaticResource BoolVis}}" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE8C8;" Command="{Binding CopyCommand}" ToolTip="Copy image (Ctrl+C)" />
-                <Button Style="{StaticResource LbBtn}" Content="&#xE8B9;" Command="{Binding SetCoverCommand}" ToolTip="Use as cover" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE8B9;" Command="{Binding SetCoverCommand}" ToolTip="Use as cover"
+                        Visibility="{Binding IsManaged, Converter={StaticResource BoolVis}}" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE8A7;" Command="{Binding OpenExternalCommand}" ToolTip="Open in another app" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE838;" Command="{Binding RevealCommand}" ToolTip="Show in Explorer" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE946;" Command="{Binding ToggleInfoCommand}" ToolTip="Info (I)" />
-                <Button Style="{StaticResource LbBtn}" Content="&#xE74D;" Command="{Binding DiscardCommand}" ToolTip="Discard (Del)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE74D;" Command="{Binding DiscardCommand}" ToolTip="Discard (Del)"
+                        Visibility="{Binding IsManaged, Converter={StaticResource BoolVis}}" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE711;" Command="{Binding CloseCommand}" ToolTip="Close (Esc)" Margin="8,0,0,0" />
             </StackPanel>
         </Grid>

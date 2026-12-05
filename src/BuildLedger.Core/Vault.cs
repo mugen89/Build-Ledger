@@ -12,6 +12,31 @@ public static class Vault
     public const string PromptLibrary = "_Prompt Library";
     public const string Discards = "_Discards";
     public const string ProjectFiles = "_Project Files";
+    /// <summary>The global scratch pile, reachable from every page.</summary>
+    public const string Scrambles = "_Scrambles";
+
+    /// <summary>
+    /// Makes a nested folder path ("Scenes/Tavern fight") safe: every segment goes through <see cref="SafeName"/>,
+    /// empty segments and "." / ".." are dropped. Returns "" for the top level.
+    /// </summary>
+    public static string SafeFolderPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        var segments = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0 && s != "." && s != "..")
+            .Select(s => SafeName(s));
+        return string.Join('/', segments);
+    }
+
+    /// <summary>True when <paramref name="rel"/> is <paramref name="folder"/> itself or lies inside it ('/' paths, case-insensitive).</summary>
+    public static bool IsInFolder(string rel, string folder)
+    {
+        if (folder.Length == 0) return true;
+        rel = rel.Replace('\\', '/');
+        return rel.Equals(folder, StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+    }
 
     static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {

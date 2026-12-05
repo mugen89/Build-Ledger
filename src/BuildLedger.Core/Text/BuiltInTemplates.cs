@@ -59,6 +59,14 @@ public static class BuiltInTemplates
                 L("Quest name"), L("Giver"), L("Objective"), M("Steps"), L("Rewards"), L("Failure state"), M("Branches"),
             ]),
         ],
+        [EntryKinds.Storyboard] =
+        [
+            ("Storyboard — Sequence",
+            [
+                L("Sequence / Scene"), L("Logline"), L("Setting"), M("Characters"), L("Mood / Tone"), L("Aspect ratio"),
+                L("Target length"), M("Music / Sound"), M("Notes for the artist"),
+            ]),
+        ],
         [EntryKinds.Style] =
         [
             ("Style — Guide",

@@ -17,6 +17,7 @@ public static class EntryKinds
     public const string Prop = "prop";
     public const string Location = "location";
     public const string Narrative = "narrative";
+    public const string Storyboard = "storyboard";
     public const string Style = "style";
     public const string Prompt = "prompt";
     public const string Note = "note";
@@ -32,6 +33,8 @@ public static class EntryKinds
             ["Art", "References", "Maps"], "Places, regions, maps and environments."),
         new(Narrative, "Narrative", "Narrative", "04 Narrative", "", "#F472B6",
             ["Images", "Docs"], "Plots, arcs, scenes, quests and lore."),
+        new(Storyboard, "Storyboard", "Storyboards", "08 Storyboards", "", "#FB923C",
+            ["Panels", "References"], "Shot-by-shot boards for scenes, cutscenes and trailers."),
         new(Style, "Style", "Styles", "05 Styles", "", "#A78BFA",
             ["Samples", "References"], "Art direction, palettes and visual rules."),
         new(Prompt, "Prompt", "Prompts", "06 Prompts", "", "#22D3EE",
@@ -47,6 +50,92 @@ public static class EntryKinds
         All.FirstOrDefault(k => k.Id == id) ?? All[^1];
 
     public static bool IsValid(string? id) => All.Any(k => k.Id == id);
+}
+
+/// <summary>What a card of the story outline stands for.</summary>
+public sealed record CardKindInfo(string Id, string Name, string Glyph, string Color, string Hint);
+
+public static class StoryCardKinds
+{
+    public const string Beat = "beat";
+    public const string Scene = "scene";
+    public const string Choice = "choice";
+    public const string Ending = "ending";
+    public const string Twist = "twist";
+    public const string Gameplay = "gameplay";
+    public const string Question = "question";
+    public const string Note = "note";
+
+    public static readonly IReadOnlyList<CardKindInfo> All =
+    [
+        new(Beat, "Beat", "", "#60A5FA", "A story moment: what changes here?"),
+        new(Scene, "Scene", "", "#4ADE80", "Where and when it plays, who is there, what they want."),
+        new(Choice, "Choice", "", "#FBBF24", "A decision for the player. Draw its options as connections on the flow."),
+        new(Ending, "Ending", "", "#F472B6", "One way the story can end."),
+        new(Twist, "Twist", "", "#A78BFA", "A reveal or reversal that changes what came before."),
+        new(Gameplay, "Gameplay", "", "#22D3EE", "A level, puzzle, fight or mechanic that carries the story."),
+        new(Question, "Question", "", "#FB923C", "Something you still have to figure out."),
+        new(Note, "Note", "", "#94A3B8", "Anything else."),
+    ];
+
+    public static CardKindInfo Get(string? id) => All.FirstOrDefault(k => k.Id == id) ?? All[0];
+    public static bool IsValid(string? id) => All.Any(k => k.Id == id);
+}
+
+/// <summary>Vocabulary for storyboard panels.</summary>
+public static class Shots
+{
+    public static readonly IReadOnlyList<string> Sizes =
+    [
+        "Establishing", "Extreme wide", "Wide", "Full", "Medium wide", "Medium", "Medium close-up", "Close-up",
+        "Extreme close-up", "Over the shoulder", "Two shot", "POV", "Insert", "Aerial",
+    ];
+
+    public static readonly IReadOnlyList<string> Moves =
+    [
+        "Static", "Pan", "Tilt", "Dolly in", "Dolly out", "Truck", "Tracking", "Crane", "Zoom in", "Zoom out",
+        "Handheld", "Whip pan", "Orbit", "Push in",
+    ];
+
+    public static readonly IReadOnlyList<string> Transitions =
+    [
+        "Cut", "Fade in", "Fade out", "Fade to black", "Dissolve", "Match cut", "Smash cut", "Wipe", "J-cut", "L-cut", "Iris",
+    ];
+
+    public static readonly IReadOnlyList<string> Aspects = ["16:9", "2.39:1", "4:3", "1:1", "9:16"];
+
+    /// <summary>
+    /// A frame shape in its usual spelling ("16:9", "1.85:1"), or null when <paramref name="value"/> is not one.
+    /// Accepts "16x9", "16/9" and spaces; a field that says more ("2.39:1 anamorphic") gives its first shape.
+    /// </summary>
+    public static string? NormalizeAspect(string? value)
+    {
+        foreach (var word in (value ?? "").Split([' ', ',', ';', '(', ')'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var s = word.Replace('x', ':').Replace('X', ':').Replace('×', ':').Replace('/', ':');
+            var known = Aspects.FirstOrDefault(a => string.Equals(a, s, StringComparison.OrdinalIgnoreCase));
+            if (known != null) return known;
+            var parts = s.Split(':');
+            if (parts.Length == 2
+                && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w)
+                && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)
+                && w > 0 && h > 0 && w / h is > 0.2 and < 6)
+                return s;
+        }
+        return null;
+    }
+
+    /// <summary>Width / height of an aspect such as "2.39:1"; 16:9 when unknown.</summary>
+    public static double Ratio(string? aspect)
+    {
+        var parts = (aspect ?? "").Split(':');
+        if (parts.Length == 2
+            && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w)
+            && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)
+            && w > 0 && h > 0)
+            return w / h;
+        return 16.0 / 9.0;
+    }
 }
 
 public sealed record StatusInfo(string Id, string Name, string Color);

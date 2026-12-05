@@ -157,6 +157,73 @@ static class DevTools
                 AppServices.Toasts.Undoable("\u201COld sketch.png\u201D moved to Discards", () => { });
                 AppServices.Toasts.Success("Added 3 files");
                 break;
+            case "scrambles":
+            {
+                main.IsScramblesOpen = true;
+                if (main.Scrambles.Items.Count == 0)
+                {
+                    main.Scrambles.AddSnippet("Sera hums the lullaby her mother sang: the only time the flames go quiet.");
+                    var images = ledger.GetRecentImages(2).Select(x => x.Path).Where(File.Exists).ToList();
+                    if (images.Count > 0) await main.Scrambles.AcceptFilesAsync(images);
+                    main.Scrambles.AddSnippet("What if the Hollow King was the first Ember Knight?");
+                }
+                break;
+            }
+            case "animatic":
+            {
+                if (main.CurrentPage is not EntryViewModel ev || ev.Storyboard.Panels.Count == 0) break;
+                var sb = ev.Storyboard;
+                sb.PlayCommand.Execute(sb.Panels.FirstOrDefault(p => p.Dialogue.Length > 0) ?? sb.Panels[0]);
+                break;
+            }
+            case "newpanel":
+            {
+                // "Start a storyboard" from the entry menu, then an empty panel and a deleted one (exercises the real commands).
+                if (main.CurrentPage is not EntryViewModel ev) break;
+                ev.BuildMenu().FirstOrDefault(m => m.Header == "Start a storyboard")?.Command?.Execute(null);
+                ev.Storyboard.AddPanelCommand.Execute(null);
+                ev.Storyboard.AddPanelCommand.Execute(null);
+                ev.Storyboard.DeleteCommand.Execute(ev.Storyboard.Panels.LastOrDefault());
+                break;
+            }
+            case "panel":
+            {
+                if (main.CurrentPage is not EntryViewModel ev || ev.Storyboard.Panels.Count < 2) break;
+                ev.Storyboard.Selected = ev.Storyboard.Panels[1];
+                break;
+            }
+            case "rename":
+            {
+                if (main.CurrentPage is not EntryViewModel ev) break;
+                var hits = ledger.FindRenameReferences(ev.Entry, ev.Entry.Title, "Kael Ashborn");
+                _ = AppServices.Dialogs.ShowAsync(new RenameReferencesDialog(ev.Entry.Title, "Kael Ashborn", hits));
+                break;
+            }
+            case "flow":
+                if (main.CurrentPage is ProjectViewModel { Story: { } flowStory }) flowStory.View = StoryViewModel.FlowView;
+                break;
+            case "storycard" or "ideas":
+            {
+                if (main.CurrentPage is not ProjectViewModel { Story: { } story } pv) break;
+                if (overlay == "ideas")
+                {
+                    story.ShowIdeasCommand.Execute(null);
+                    story.DrawQuestionCommand.Execute(null);
+                    story.RollWhatIfCommand.Execute(null);
+                    story.RollTwistCommand.Execute(null);
+                    break;
+                }
+                var choice = ledger.GetCards(pv.Project.Id).FirstOrDefault(c => c.Kind == StoryCardKinds.Choice);
+                if (choice != null) story.ShowCard(choice.Id);
+                break;
+            }
+            case "tray-files":
+                if (main.CurrentPage is ProjectViewModel { Board: { } board })
+                {
+                    board.IsTrayOpen = true;
+                    board.TrayTab = BoardViewModel.TrayFilesTab;
+                }
+                break;
             case "lightbox" or "editor":
             {
                 var (asset, path) = ledger.GetRecentImages(1).FirstOrDefault();

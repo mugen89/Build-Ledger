@@ -125,6 +125,28 @@ public static class InputBehavior
     public static ICommand? GetEscapeCommand(DependencyObject d) => (ICommand?)d.GetValue(EscapeCommandProperty);
     public static void SetEscapeCommand(DependencyObject d, ICommand? v) => d.SetValue(EscapeCommandProperty, v);
 
+    /// <summary>A double-click runs a command with the element's DataContext (single clicks keep their own meaning).</summary>
+    public static readonly DependencyProperty DoubleClickCommandProperty =
+        DependencyProperty.RegisterAttached("DoubleClickCommand", typeof(ICommand), typeof(InputBehavior), new PropertyMetadata(null, OnDoubleClickChanged));
+    public static ICommand? GetDoubleClickCommand(DependencyObject d) => (ICommand?)d.GetValue(DoubleClickCommandProperty);
+    public static void SetDoubleClickCommand(DependencyObject d, ICommand? v) => d.SetValue(DoubleClickCommandProperty, v);
+
+    static void OnDoubleClickChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement el) return;
+        el.PreviewMouseLeftButtonDown -= OnDoubleClick;
+        if (e.NewValue != null) el.PreviewMouseLeftButtonDown += OnDoubleClick;
+    }
+
+    static void OnDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || sender is not FrameworkElement fe || GetDoubleClickCommand(fe) is not { } cmd) return;
+        var param = fe.DataContext;
+        if (!cmd.CanExecute(param)) return;
+        cmd.Execute(param);
+        e.Handled = true;
+    }
+
     static void OnEnterChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not UIElement el) return;
@@ -158,9 +180,36 @@ public static class InputBehavior
 
     static void OnCommitChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
+        if (d is ComboBox cb)
+        {
+            // An editable combo bound with UpdateSourceTrigger=LostFocus: Enter or picking from the list commits.
+            cb.PreviewKeyDown -= OnComboCommitKey;
+            cb.SelectionChanged -= OnComboPicked;
+            if (!(bool)e.NewValue) return;
+            cb.PreviewKeyDown += OnComboCommitKey;
+            cb.SelectionChanged += OnComboPicked;
+            return;
+        }
         if (d is not TextBox tb) return;
         tb.KeyDown -= OnCommitKey;
         if ((bool)e.NewValue) tb.KeyDown += OnCommitKey;
+    }
+
+    static void OnComboCommitKey(object sender, KeyEventArgs e)
+    {
+        if (sender is not ComboBox cb || e.Key != Key.Enter) return;
+        cb.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        cb.IsDropDownOpen = false;
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    static void OnComboPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox { SelectedItem: not null } cb) return;
+        // The text follows the selection after this event: commit once it has.
+        cb.Dispatcher.BeginInvoke(() => cb.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource(),
+            System.Windows.Threading.DispatcherPriority.Background);
     }
 
     static void OnCommitKey(object sender, KeyEventArgs e)
@@ -284,6 +333,19 @@ public static class Visuals
         return null;
     }
 
+    /// <summary>Whether <paramref name="d"/> is <paramref name="root"/> or inside it (text runs included).</summary>
+    public static bool IsInside(DependencyObject? d, DependencyObject root)
+    {
+        while (d != null)
+        {
+            if (ReferenceEquals(d, root)) return true;
+            d = d is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d)
+                : LogicalTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
     public static bool IsInsideTextInput(DependencyObject? d)
     {
         while (d != null)
@@ -293,5 +355,29 @@ public static class Visuals
             d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
         }
         return false;
+    }
+}
+
+/// <summary>Scrolls an element into view when <c>When</c> turns true (e.g. a selected card in a long lane).</summary>
+public static class Reveal
+{
+    public static readonly DependencyProperty WhenProperty =
+        DependencyProperty.RegisterAttached("When", typeof(bool), typeof(Reveal), new PropertyMetadata(false, OnWhenChanged));
+    public static bool GetWhen(DependencyObject d) => (bool)d.GetValue(WhenProperty);
+    public static void SetWhen(DependencyObject d, bool v) => d.SetValue(WhenProperty, v);
+
+    static void OnWhenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement fe || e.NewValue is not true) return;
+        if (fe.IsLoaded) fe.Dispatcher.BeginInvoke(() => fe.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        else
+        {
+            void OnLoaded(object s, RoutedEventArgs a)
+            {
+                fe.Loaded -= OnLoaded;
+                if (GetWhen(fe)) fe.Dispatcher.BeginInvoke(() => fe.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            fe.Loaded += OnLoaded;
+        }
     }
 }

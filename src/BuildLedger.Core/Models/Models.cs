@@ -8,6 +8,10 @@ public static class ItemTypes
     public const string Entry = "entry";
     public const string Asset = "asset";
     public const string BoardNote = "note";
+    /// <summary>A file in the Scrambles pile.</summary>
+    public const string Scrap = "scrap";
+    /// <summary>A card of the story outline.</summary>
+    public const string Card = "card";
 }
 
 public sealed class Project
@@ -105,6 +109,19 @@ public sealed class Asset
     public bool IsDiscarded => DiscardedAt != null;
     public string FileName => Path.GetFileName(FileRel.Replace('/', Path.DirectorySeparatorChar));
     public bool IsImage => Kind == AssetKinds.Image;
+
+    /// <summary>Folder of the file inside its owner ("Art", "Scenes/Tavern"; "" for files at the top level).</summary>
+    public string Folder => FolderOf(FileRel, EntryId == null);
+
+    internal static string FolderOf(string fileRel, bool projectLevel)
+    {
+        var rel = fileRel.Replace('\\', '/');
+        if (projectLevel && rel.StartsWith(Vault.ProjectFiles + "/", StringComparison.OrdinalIgnoreCase))
+            rel = rel[(Vault.ProjectFiles.Length + 1)..];
+        int i = rel.LastIndexOf('/');
+        return i < 0 ? "" : rel[..i];
+    }
+
     public Asset Clone() => (Asset)MemberwiseClone();
 }
 
@@ -170,6 +187,8 @@ public sealed class BoardNote
 {
     public string Id { get; set; } = Ids.New();
     public string ProjectId { get; set; } = "";
+    /// <summary>The board the note sits on.</summary>
+    public string? BoardId { get; set; }
     public string Text { get; set; } = "";
     public string Color { get; set; } = "";
     public double X { get; set; }
@@ -179,12 +198,133 @@ public sealed class BoardNote
     public long UpdatedAt { get; set; }
 }
 
-public sealed class BoardPosition
+public static class BoardKinds
 {
+    /// <summary>A free canvas for entries, images and sticky notes.</summary>
+    public const string Board = "board";
+    /// <summary>The story flow of a project: its story cards and the choices between them.</summary>
+    public const string Story = "story";
+}
+
+/// <summary>A canvas inside a project. A project can have several boards; each one decides what is on it.</summary>
+public sealed class Board
+{
+    public string Id { get; set; } = Ids.New();
     public string ProjectId { get; set; } = "";
+    public string Kind { get; set; } = BoardKinds.Board;
+    public string Title { get; set; } = "";
+    /// <summary>New entries (cards on a story board) show up on their own; otherwise items are pulled onto the board.</summary>
+    public bool AutoEntries { get; set; }
+    public int SortOrder { get; set; }
+    public long OpenedAt { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+
+    public bool IsStory => Kind == BoardKinds.Story;
+    public Board Clone() => (Board)MemberwiseClone();
+}
+
+/// <summary>Where an item (entry, file, sticky note or story card) sits on a board.</summary>
+public sealed class BoardPlacement
+{
+    public string BoardId { get; set; } = "";
     public string ItemId { get; set; } = "";
+    public string ItemType { get; set; } = ItemTypes.Entry;
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>0 means the default width of the item type.</summary>
+    public double Width { get; set; }
+    /// <summary>Put back into the tray (keeps automatic boards from adding it again).</summary>
+    public bool Hidden { get; set; }
+}
+
+/// <summary>A file in the global Scrambles pile (Vault\_Scrambles).</summary>
+public sealed class Scrap
+{
+    public string Id { get; set; } = Ids.New();
+    /// <summary>Path relative to the Scrambles folder.</summary>
+    public string FileRel { get; set; } = "";
+    /// <summary>Vault-relative path inside _Discards while discarded.</summary>
+    public string? DiscardRel { get; set; }
+    public string Kind { get; set; } = AssetKinds.Other;
+    public string Caption { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public long SizeBytes { get; set; }
+    public int SortOrder { get; set; }
+    public long? DiscardedAt { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+
+    public bool IsDiscarded => DiscardedAt != null;
+    public string FileName => Path.GetFileName(Vault.Native(FileRel));
+    public bool IsImage => Kind == AssetKinds.Image;
+    /// <summary>Text snippets are kept as .md / .txt files and shown as text.</summary>
+    public bool IsText => Scraps.IsTextFile(FileRel);
+    public Scrap Clone() => (Scrap)MemberwiseClone();
+}
+
+public static class Scraps
+{
+    public static bool IsTextFile(string? path)
+    {
+        var ext = Path.GetExtension(path ?? "");
+        return ext.Equals(".md", StringComparison.OrdinalIgnoreCase) || ext.Equals(".txt", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>A column of the story outline: an act, chapter, route or branch.</summary>
+public sealed class StoryLane
+{
+    public string Id { get; set; } = Ids.New();
+    public string ProjectId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int SortOrder { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+    public StoryLane Clone() => (StoryLane)MemberwiseClone();
+}
+
+/// <summary>A beat, scene, choice, ending… of the story outline.</summary>
+public sealed class StoryCard
+{
+    public string Id { get; set; } = Ids.New();
+    public string ProjectId { get; set; } = "";
+    public string? LaneId { get; set; }
+    public string Kind { get; set; } = StoryCardKinds.Beat;
+    public string Title { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string Color { get; set; } = "";
+    /// <summary>The narrative entry this card was turned into, if any.</summary>
+    public string? EntryId { get; set; }
+    public string Status { get; set; } = Statuses.Idea;
+    public int SortOrder { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+    public StoryCard Clone() => (StoryCard)MemberwiseClone();
+}
+
+/// <summary>One frame of a storyboard.</summary>
+public sealed class StoryPanel
+{
+    public string Id { get; set; } = Ids.New();
+    public string EntryId { get; set; } = "";
+    /// <summary>The panel image: a file of the same entry.</summary>
+    public string? AssetId { get; set; }
+    public int SortOrder { get; set; }
+    public string Shot { get; set; } = "";
+    public string Camera { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string Dialogue { get; set; } = "";
+    public string Sound { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public int DurationMs { get; set; } = 3000;
+    public string Transition { get; set; } = "";
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+    public StoryPanel Clone() => (StoryPanel)MemberwiseClone();
 }
 
 public sealed class FieldTemplate
@@ -258,3 +398,43 @@ public sealed record LedgerStats(int Projects, int Entries, int Prompts, int Ass
 public sealed record RescanResult(int Added, int Missing);
 
 public sealed record RenameResult(int LinksUpdated, bool FolderRenameFailed);
+
+/// <summary>A sub folder of an entry's (or project's) files.</summary>
+public sealed record FolderInfo(string Path, string Name, int Depth, bool Exists);
+
+/// <summary>Where a renamed title is still mentioned (see <c>Ledger.FindRenameReferences</c>).</summary>
+public static class RenameTargets
+{
+    public const string EntryTitle = "entry-title";
+    public const string EntrySummary = "entry-summary";
+    public const string EntryBody = "entry-body";
+    public const string EntryField = "entry-field";
+    public const string PromptNegative = "prompt-negative";
+    public const string PromptNotes = "prompt-notes";
+    public const string BoardNote = "board-note";
+    public const string CardTitle = "card-title";
+    public const string CardText = "card-text";
+    public const string Panel = "panel";
+    public const string Connection = "connection";
+    public const string AssetCaption = "asset-caption";
+    public const string AssetFile = "asset-file";
+}
+
+/// <summary>
+/// A place that still mentions an old title in plain text (or a file named after it).
+/// <see cref="From"/> is replaced by <see cref="To"/> there when the hit is applied.
+/// </summary>
+public sealed record RenameHit(
+    string Key,
+    string Target,
+    string ItemId,
+    string? SubId,
+    string OwnerTitle,
+    string Where,
+    string Snippet,
+    string From,
+    string To,
+    int Count,
+    bool IsPartial);
+
+public sealed record RenameApplyResult(int Changed, int Failed);

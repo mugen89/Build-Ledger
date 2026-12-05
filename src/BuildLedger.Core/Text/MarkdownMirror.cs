@@ -17,7 +17,8 @@ public static class MarkdownMirror
         IReadOnlyList<Stamp> Stamps,
         IReadOnlyList<Asset> Assets,
         IReadOnlyList<ConnectionView> Connections,
-        string? ParentTitle);
+        string? ParentTitle,
+        IReadOnlyList<StoryPanel>? Panels = null);
 
     public static string RenderEntry(EntryData d)
     {
@@ -103,12 +104,38 @@ public static class MarkdownMirror
             }
         }
 
+        if (d.Panels is { Count: > 0 } panels)
+        {
+            var byId = d.Assets.Where(a => !a.IsDiscarded).ToDictionary(a => a.Id);
+            sb.AppendLine();
+            sb.AppendLine("## Storyboard");
+            sb.AppendLine();
+            sb.AppendLine($"{panels.Count} panels · {StoryTools.FormatDuration(panels.Sum(p => p.DurationMs))}");
+            int n = 1;
+            foreach (var p in panels)
+            {
+                var head = new List<string> { $"{n}" };
+                if (!string.IsNullOrWhiteSpace(p.Shot)) head.Add(p.Shot.Trim());
+                if (!string.IsNullOrWhiteSpace(p.Camera)) head.Add(p.Camera.Trim());
+                head.Add(StoryTools.FormatSeconds(p.DurationMs));
+                sb.AppendLine().AppendLine($"### {string.Join(" · ", head)}");
+                if (p.AssetId != null && byId.TryGetValue(p.AssetId, out var img))
+                    sb.AppendLine($"![Panel {n}]({EncodePath(img.FileRel)})");
+                if (!string.IsNullOrWhiteSpace(p.Action)) sb.AppendLine().AppendLine(p.Action.TrimEnd());
+                if (!string.IsNullOrWhiteSpace(p.Dialogue)) sb.AppendLine().AppendLine("> " + p.Dialogue.Trim().Replace("\n", "\n> "));
+                if (!string.IsNullOrWhiteSpace(p.Sound)) sb.AppendLine().AppendLine($"*Sound:* {p.Sound.Trim()}");
+                if (!string.IsNullOrWhiteSpace(p.Transition)) sb.AppendLine().AppendLine($"*Transition:* {p.Transition.Trim()}");
+                if (!string.IsNullOrWhiteSpace(p.Notes)) sb.AppendLine().AppendLine($"*Notes:* {TextUtil.CollapseWhitespace(p.Notes)}");
+                n++;
+            }
+        }
+
         var images = d.Assets.Where(a => !a.IsDiscarded).ToList();
         if (images.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine(e.IsPrompt ? "## Results" : "## Gallery");
-            foreach (var group in images.GroupBy(a => string.IsNullOrEmpty(a.Collection) ? "Files" : a.Collection))
+            foreach (var group in images.GroupBy(a => string.IsNullOrEmpty(a.Folder) ? "Files" : a.Folder))
             {
                 sb.AppendLine().AppendLine($"### {group.Key}");
                 foreach (var a in group)

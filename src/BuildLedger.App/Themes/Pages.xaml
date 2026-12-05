@@ -11,7 +11,6 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Foreground" Value="{DynamicResource B.TextMuted}" />
-        <Setter Property="Margin" Value="0,0,22,0" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
@@ -49,7 +48,7 @@
         <Setter Property="ItemsPanel">
             <Setter.Value>
                 <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
+                    <i:TightRowPanel Spacing="22" MinSpacing="10" />
                 </ItemsPanelTemplate>
             </Setter.Value>
         </Setter>
@@ -231,6 +230,15 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:BoardViewModel}">
         <v:BoardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StoryViewModel}">
+        <v:StoryView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StoryboardViewModel}">
+        <v:StoryboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:AnimaticViewModel}">
+        <v:AnimaticView />
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:LightboxViewModel}">
         <v:LightboxView />

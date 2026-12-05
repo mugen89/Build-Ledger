@@ -5,8 +5,71 @@
              xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
              xmlns:m="clr-namespace:BuildLedger.Core.Models;assembly=BuildLedger.Core"
              x:Name="Self">
+    <UserControl.Resources>
+        <!-- A folder chip: also a drop target (files and folders move in, Explorer files are copied in). -->
+        <Style x:Key="FolderChipItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource B.TextMuted}" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="AllowDrop" Value="True" />
+            <Setter Property="i:ItemDrop.Command" Value="{Binding AcceptCommand}" />
+            <EventSetter Event="DragOver" Handler="OnFolderDragOver" />
+            <EventSetter Event="DragLeave" Handler="OnFolderDragLeave" />
+            <EventSetter Event="Drop" Handler="OnFolderDrop" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" CornerRadius="13" Padding="11,4" Background="{DynamicResource B.Control}" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="glyph" Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE8B7;" Margin="0,0,6,0" Foreground="{DynamicResource B.TextFaint}" />
+                                <TextBlock Text="{Binding Label}" FontSize="12" />
+                                <TextBlock Text="{Binding Count}" FontSize="11" Margin="6,0,0,0" Foreground="{DynamicResource B.TextFaint}" VerticalAlignment="Center"
+                                           Visibility="{Binding Count, Converter={StaticResource CountVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Path}" Value="{x:Null}">
+                                <Setter TargetName="glyph" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource B.ControlHover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource B.Text}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource B.AccentSoft}" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource B.Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource B.Text}" />
+                            </Trigger>
+                            <Trigger Property="i:ItemDrop.IsOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource B.AccentSoft}" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource B.Text}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FolderDrop" TargetType="Border">
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="AllowDrop" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="i:ItemDrop.IsOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource B.AccentSofter}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -17,16 +80,19 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ListBox Style="{StaticResource ChipStrip}" ItemsSource="{Binding Collections}" SelectedItem="{Binding SelectedCollection}" VerticalAlignment="Center" />
+            <ListBox Style="{StaticResource ChipStrip}" ItemContainerStyle="{StaticResource FolderChipItem}" ItemsSource="{Binding Chips}"
+                     SelectedItem="{Binding SelectedChip}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
                 <TextBox Style="{StaticResource SearchBox}" Width="140" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"
-                         Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}" />
+                         Visibility="{Binding TotalCount, Converter={StaticResource CountVis}}" />
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Thumbnail size"
-                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
+                            Visibility="{Binding TotalCount, Converter={StaticResource CountVis}}">
                     <TextBlock Style="{StaticResource T.Icon}" FontSize="10" Text="&#xE8B9;" Foreground="{DynamicResource B.TextFaint}" Margin="0,0,6,0" />
                     <Slider Width="72" Minimum="110" Maximum="320" Value="{Binding ThumbSize}" VerticalAlignment="Center" />
                     <TextBlock Style="{StaticResource T.Icon}" FontSize="14" Text="&#xE8B9;" Foreground="{DynamicResource B.TextFaint}" Margin="6,0,0,0" />
                 </StackPanel>
+                <Button Style="{StaticResource Btn.Icon}" Content="&#xE8F4;" Command="{Binding NewFolderCommand}" Margin="0,0,4,0"
+                        ToolTip="New folder (use / for folders inside folders: Scenes/Tavern)" />
                 <Button Style="{StaticResource Btn.Primary}" Command="{Binding ImportCommand}" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE710;" Margin="0,0,7,0" Foreground="{DynamicResource B.AccentText}" />
@@ -38,10 +104,102 @@
             </StackPanel>
         </Grid>
 
+        <!-- folder bar: where you are, and the folder's actions -->
+        <Border Grid.Row="1" Margin="40,2,28,6" Padding="6,4,6,4" CornerRadius="10" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}"
+                BorderThickness="1" Visibility="{Binding IsInFolder, Converter={StaticResource BoolVis}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FolderSummary}" Style="{StaticResource T.Faint}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Button Style="{StaticResource Btn.Ghost}" MinHeight="28" Padding="9,0" Command="{Binding OpenFolderCommand}" ToolTip="Open this folder in Explorer">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE838;" Margin="0,0,7,0" />
+                            <TextBlock Text="Open in Explorer" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="Folder: rename, move, delete" Margin="2,0,0,0"
+                            i:MenuBehavior.Source="{Binding FolderMenuSource}" i:MenuBehavior.OpenOnClick="True"
+                            Visibility="{Binding CanEditFolder, Converter={StaticResource BoolVis}}" />
+                </StackPanel>
+                <Button DockPanel.Dock="Left" Style="{StaticResource Btn.IconSm}" Content="&#xE74A;" Command="{Binding GoUpCommand}" ToolTip="Up one level" Margin="0,0,6,0" />
+                <ItemsControl ItemsSource="{Binding Crumbs}" VerticalAlignment="Center" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:FolderChip}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="sep" Style="{StaticResource T.Icon}" FontSize="8" Text="&#xE76C;" Margin="4,1,4,0" Foreground="{DynamicResource B.TextFaint}" />
+                                <Border Style="{StaticResource FolderDrop}" CornerRadius="7" i:ItemDrop.Command="{Binding AcceptCommand}"
+                                        DragOver="OnFolderDragOver" DragLeave="OnFolderDragLeave" Drop="OnFolderDrop">
+                                    <Button x:Name="crumb" Style="{StaticResource Btn.Bare}" Cursor="Hand"
+                                            Command="{Binding DataContext.GoToCrumbCommand, ElementName=Self}" CommandParameter="{Binding}">
+                                        <StackPanel Orientation="Horizontal" Margin="6,3">
+                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="11.5" Text="{Binding Glyph}" Margin="0,0,7,0" Foreground="{DynamicResource B.Accent}"
+                                                       Visibility="{Binding Glyph, Converter={StaticResource NullVis}}" />
+                                            <TextBlock x:Name="text" Text="{Binding Label}" FontSize="12.5" Foreground="{DynamicResource B.TextMuted}" />
+                                        </StackPanel>
+                                    </Button>
+                                </Border>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                    <Setter TargetName="sep" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <Trigger SourceName="crumb" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="text" Property="Foreground" Value="{DynamicResource B.Text}" />
+                                </Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </Border>
+
         <!-- files -->
-        <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
+        <ScrollViewer Grid.Row="2" Style="{StaticResource PageScroll}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
             <StackPanel Margin="40,8,28,40">
-                <ItemsControl ItemsSource="{Binding Items}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.Horizontal="True" i:DragReorder.DragOut="True">
+                <!-- sub folders -->
+                <ItemsControl ItemsSource="{Binding Folders}" i:DragReorder.DragOut="True" Visibility="{Binding Folders.Count, Converter={StaticResource CountVis}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:FolderItem}">
+                            <Border Style="{StaticResource FolderDrop}" Margin="0,0,10,10" i:ItemDrop.Command="{Binding AcceptCommand}"
+                                    DragOver="OnFolderDragOver" DragLeave="OnFolderDragLeave" Drop="OnFolderDrop">
+                                <Button Style="{StaticResource Btn.Card}" Width="236" HorizontalContentAlignment="Stretch" ToolTip="{Binding Path}" ToolTipService.InitialShowDelay="900"
+                                        Command="{Binding DataContext.OpenSubfolderCommand, ElementName=Self}" CommandParameter="{Binding}" i:MenuBehavior.Source="{Binding}">
+                                    <DockPanel Margin="9,9,12,9">
+                                        <Grid DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,11,0">
+                                            <Border CornerRadius="9" Background="{DynamicResource B.AccentSofter}">
+                                                <TextBlock Style="{StaticResource T.Icon}" FontSize="20" Text="&#xE8B7;" Foreground="{DynamicResource B.Accent}" />
+                                            </Border>
+                                            <Grid i:Clip.CornerRadius="9" Visibility="{Binding HasThumbs, Converter={StaticResource BoolVis}}">
+                                                <Image Stretch="UniformToFill" i:Img.Size="120" i:Img.Path="{Binding Cover}" />
+                                            </Grid>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4" Width="20" Height="20" CornerRadius="6"
+                                                    Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
+                                                    Visibility="{Binding HasThumbs, Converter={StaticResource BoolVis}}">
+                                                <TextBlock Style="{StaticResource T.Icon}" FontSize="10" Text="&#xE8B7;" Foreground="{DynamicResource B.Accent}" />
+                                            </Border>
+                                        </Grid>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource T.Faint}" FontSize="11.5" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Button>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Items}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.Horizontal="True" i:DragReorder.DragOut="True"
+                              Margin="0,4,0,0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -91,9 +249,7 @@
                                     </Grid>
                                     <StackPanel x:Name="caption" Margin="10,7,10,9">
                                         <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Style="{StaticResource T.Faint}" FontSize="11" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding Collection, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SizeText, Mode=OneWay}" />
-                                        </TextBlock>
+                                        <TextBlock x:Name="sub" Style="{StaticResource T.Faint}" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Details}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Button>
@@ -102,6 +258,9 @@
                                     <Setter TargetName="fileIcon" Property="Visibility" Value="Visible" />
                                     <Setter TargetName="img" Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding DataContext.IsAll, ElementName=Self}" Value="True">
+                                    <Setter TargetName="sub" Property="Text" Value="{Binding FolderText}" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding DataContext.ShowCaptions, ElementName=Self}" Value="False">
                                     <Setter TargetName="caption" Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
@@ -109,14 +268,25 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Style="{StaticResource T.Muted}" Text="No files match." Visibility="{Binding Items.Count, Converter={StaticResource ZeroVis}}" />
+
+                <!-- empty folder -->
+                <Button Style="{StaticResource Btn.Dashed}" MinHeight="150" HorizontalAlignment="Stretch" Command="{Binding ImportCommand}" Margin="0,2,0,0"
+                        Visibility="{Binding IsFolderEmpty, Converter={StaticResource BoolVis}}">
+                    <StackPanel Margin="16">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="22" Text="&#xE8B7;" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" />
+                        <TextBlock Style="{StaticResource T.H3}" HorizontalAlignment="Center" Margin="0,10,0,4" Text="{Binding EmptyTitle}" />
+                        <TextBlock Style="{StaticResource T.Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="440"
+                                   Text="Drop files here, paste with Ctrl+V, drag them in from the Scrambles, or click to pick files." />
+                    </StackPanel>
+                </Button>
+                <TextBlock Style="{StaticResource T.Muted}" Text="No files match." Visibility="{Binding NoMatches, Converter={StaticResource BoolVis}}" />
                 <TextBlock Style="{StaticResource T.Faint}" Margin="0,10,0,0" TextWrapping="Wrap"
-                           Text="Drag to reorder · drag out to Explorer or into [[notes]] · right-click for cover, stamps, tags, rename, move · click an image to view, E to edit" />
+                           Text="Drag to reorder · drop on a folder or chip to move · drag out to Explorer, the Scrambles or into [[notes]] · right-click for cover, stamps, tags, rename, move" />
             </StackPanel>
         </ScrollViewer>
 
         <!-- empty -->
-        <Button Grid.Row="1" Style="{StaticResource Btn.Dashed}" Margin="40,10,28,40" MinHeight="260" VerticalAlignment="Top" Command="{Binding ImportCommand}"
+        <Button Grid.Row="2" Style="{StaticResource Btn.Dashed}" Margin="40,10,28,40" MinHeight="260" VerticalAlignment="Top" Command="{Binding ImportCommand}"
                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}">
             <StackPanel Margin="20">
                 <Border Width="60" Height="60" CornerRadius="30" Background="{DynamicResource B.AccentSofter}" HorizontalAlignment="Center">

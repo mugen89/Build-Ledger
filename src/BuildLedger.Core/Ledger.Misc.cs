@@ -90,66 +90,6 @@ public sealed partial class Ledger
         Raise(ChangeKind.Templates);
     }
 
-    // ------------------------------------------------------------------ board
-
-    public IReadOnlyDictionary<string, (double X, double Y)> GetBoardPositions(string projectId)
-    {
-        using var c = Open();
-        return c.Query<BoardPosition>("SELECT * FROM board_positions WHERE project_id=@projectId", new { projectId })
-            .ToDictionary(p => p.ItemId, p => (p.X, p.Y));
-    }
-
-    public void SaveBoardPositions(string projectId, IEnumerable<(string ItemId, double X, double Y)> positions)
-    {
-        using var c = Open();
-        using var tx = c.BeginTransaction();
-        foreach (var (itemId, x, y) in positions)
-            c.Execute("""
-                INSERT INTO board_positions (project_id, item_id, x, y) VALUES (@projectId, @itemId, @x, @y)
-                ON CONFLICT(project_id, item_id) DO UPDATE SET x=excluded.x, y=excluded.y
-                """, new { projectId, itemId, x, y }, tx);
-        tx.Commit();
-    }
-
-    public IReadOnlyList<BoardNote> GetBoardNotes(string projectId)
-    {
-        using var c = Open();
-        return c.Query<BoardNote>("SELECT * FROM board_notes WHERE project_id=@projectId ORDER BY created_at", new { projectId }).ToList();
-    }
-
-    public BoardNote CreateBoardNote(string projectId, double x, double y, string text = "", string color = "")
-    {
-        var now = Now();
-        var n = new BoardNote { ProjectId = projectId, X = x, Y = y, Text = text, Color = color, CreatedAt = now, UpdatedAt = now };
-        using (var c = Open())
-            c.Execute("""
-                INSERT INTO board_notes (id, project_id, text, color, x, y, width, created_at, updated_at)
-                VALUES (@Id, @ProjectId, @Text, @Color, @X, @Y, @Width, @CreatedAt, @UpdatedAt)
-                """, n);
-        Raise(ChangeKind.Board, n.Id, projectId);
-        return n;
-    }
-
-    public void UpdateBoardNote(BoardNote n)
-    {
-        n.UpdatedAt = Now();
-        using var c = Open();
-        c.Execute("UPDATE board_notes SET text=@Text, color=@Color, x=@X, y=@Y, width=@Width, updated_at=@UpdatedAt WHERE id=@Id", n);
-    }
-
-    public void DeleteBoardNote(string id)
-    {
-        using (var c = Open())
-        using (var tx = c.BeginTransaction())
-        {
-            c.Execute("DELETE FROM connections WHERE from_id=@id OR to_id=@id", new { id }, tx);
-            c.Execute("DELETE FROM board_positions WHERE item_id=@id", new { id }, tx);
-            c.Execute("DELETE FROM board_notes WHERE id=@id", new { id }, tx);
-            tx.Commit();
-        }
-        Raise(ChangeKind.Board, id);
-    }
-
     // ------------------------------------------------------------------ search & stats
 
     public IReadOnlyList<SearchHit> Search(string query, int limit = 30)
@@ -238,7 +178,7 @@ public sealed partial class Ledger
             Directory.CreateDirectory(dir);
             var parentTitle = e.ParentId != null ? GetEntry(e.ParentId)?.Title : null;
             var data = new MarkdownMirror.EntryData(e, project, GetFields(e.Id), GetTagsFor(e.Id), GetStamps(e.Id),
-                GetAssets(AssetOwner.Of(e)), GetConnections(e.Id), parentTitle);
+                GetAssets(AssetOwner.Of(e)), GetConnections(e.Id), parentTitle, GetPanels(e.Id));
             File.WriteAllText(Path.Combine(dir, Vault.SafeName(e.Title) + ".md"), MarkdownMirror.RenderEntry(data), Utf8NoBom);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -267,7 +207,7 @@ public sealed partial class Ledger
     public int RebuildAllMirrors()
     {
         int n = 0;
-        foreach (var p in GetProjects()) { WriteProjectMirror(p); n++; }
+        foreach (var p in GetProjects()) { WriteProjectMirror(p); WriteStoryMirror(p); n++; }
         foreach (var e in GetAllActiveEntries()) { WriteMirror(e); n++; }
         return n;
     }

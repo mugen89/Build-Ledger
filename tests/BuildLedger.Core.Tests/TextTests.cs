@@ -125,3 +125,102 @@ public class PromptToolsTests
         Assert.DoesNotContain("long story", prompt);
     }
 }
+
+public class MentionTests
+{
+    [Fact]
+    public void Replace_matches_whole_words_and_leaves_links_alone()
+    {
+        var text = "Kael Varn rides. kael varn sleeps. Kael Varnish. [[Kael Varn]] and ![[Kael Varn.png]] and [x](Kael Varn.md).";
+        var result = Mentions.Replace(text, "Kael Varn", "Kael Ashborn", ignoreCase: true, out var n);
+        Assert.Equal(2, n);
+        Assert.Equal("Kael Ashborn rides. Kael Ashborn sleeps. Kael Varnish. [[Kael Varn]] and ![[Kael Varn.png]] and [x](Kael Varn.md).", result);
+    }
+
+    [Fact]
+    public void Count_ignores_text_that_is_already_right_and_protected_terms()
+    {
+        Assert.Equal(0, Mentions.Count("Kael is here", "kael", "Kael", ignoreCase: true, out _));
+        Assert.Equal(1, Mentions.Count("Varn's blade, Kael Varn, Kael Ashborn", "Varn", "Ashborn", ignoreCase: false, out var at,
+            ["Kael Varn", "Kael Ashborn"]));
+        Assert.Equal(0, at);
+    }
+
+    [Fact]
+    public void ChangedNames_pairs_words_of_same_length_titles()
+    {
+        Assert.Equal([("Varn", "Ashborn")], Mentions.ChangedNames("Kael Varn", "Kael Ashborn"));
+        Assert.Empty(Mentions.ChangedNames("Kael", "Kaelen"));                  // one word: the full-title match covers it
+        Assert.Empty(Mentions.ChangedNames("Kael Varn", "Sir Kael Varn"));      // different shapes are not guessed
+        Assert.Empty(Mentions.ChangedNames("The Hollow King", "The Hollow Queen")); // titles are not names
+    }
+}
+
+public class StoryToolTests
+{
+    [Fact]
+    public void Templates_have_lanes_and_valid_card_kinds()
+    {
+        Assert.NotEmpty(StoryTools.Templates);
+        foreach (var t in StoryTools.Templates)
+        {
+            Assert.NotEmpty(t.Lanes);
+            Assert.All(t.Lanes.SelectMany(l => l.Cards), c => Assert.True(StoryCardKinds.IsValid(c.Kind)));
+        }
+        Assert.Equal(StoryTools.Templates.Count, StoryTools.Templates.Select(t => t.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void WhatIf_uses_project_names_or_generic_stand_ins()
+    {
+        var rng = new Random(7);
+        for (int i = 0; i < 40; i++)
+        {
+            var s = StoryTools.WhatIf(["Mira", "Tobin"], ["Skyport"], ["the Key"], rng);
+            Assert.StartsWith("What if", s);
+            Assert.DoesNotContain("{", s);
+        }
+        var generic = StoryTools.WhatIf([], [], [], new Random(1));
+        Assert.DoesNotContain("{", generic);
+    }
+
+    [Fact]
+    public void Decks_and_twists_roll()
+    {
+        foreach (var deck in StoryTools.DeckNames)
+        {
+            var first = StoryTools.Draw(deck, new Random(3));
+            Assert.False(string.IsNullOrWhiteSpace(first));
+            Assert.NotEqual(first, StoryTools.Draw(deck, new Random(3), avoid: first));
+        }
+        foreach (var table in StoryTools.Twists.Keys)
+            Assert.False(string.IsNullOrWhiteSpace(StoryTools.RollTwist(table, new Random(5))));
+    }
+
+    [Fact]
+    public void Durations_format_for_shot_lists()
+    {
+        Assert.Equal("1.5s", StoryTools.FormatSeconds(1500));
+        Assert.Equal("3s", StoryTools.FormatSeconds(3000));
+        Assert.Equal("1:05", StoryTools.FormatDuration(65_000));
+        Assert.Equal("Hero rides", StoryTools.StripLinks("[[Kael|Hero]] rides"));
+    }
+
+    [Theory]
+    [InlineData("16:9", "16:9")]
+    [InlineData(" 2.39:1 ", "2.39:1")]
+    [InlineData("2.39:1 anamorphic", "2.39:1")]
+    [InlineData("16x9", "16:9")]
+    [InlineData("1.85/1", "1.85:1")]
+    [InlineData("scope (2.39:1)", "2.39:1")]
+    [InlineData("wide", null)]
+    [InlineData("0:9", null)]
+    [InlineData("100:1", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Frame_shapes_are_read_from_loose_text(string? value, string? expected)
+    {
+        Assert.Equal(expected, Shots.NormalizeAspect(value));
+        if (expected != null) Assert.True(Shots.Ratio(expected) > 0);
+    }
+}

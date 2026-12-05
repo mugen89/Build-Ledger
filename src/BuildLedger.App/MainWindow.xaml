@@ -4,6 +4,7 @@
         xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
         xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
         xmlns:svc="clr-namespace:BuildLedger.App.Services"
+        xmlns:views="clr-namespace:BuildLedger.App.Views"
         Title="Build Ledger" Width="1360" Height="860" MinWidth="980" MinHeight="620"
         Background="{DynamicResource B.Bg}" Foreground="{DynamicResource B.Text}"
         FontFamily="{DynamicResource F.UI}" FontSize="13" UseLayoutRounding="True"
@@ -53,6 +54,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- ============================================================ sidebar -->
@@ -149,6 +151,17 @@
                                                Visibility="{Binding InboxCount, Converter={StaticResource CountVis}}" />
                                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE715;" />
                                     <TextBlock Text="Inbox" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                        </Border>
+                        <Border Style="{StaticResource DropTarget}" i:ItemDrop.Command="{Binding ScramblesDropCommand}">
+                            <Button Style="{StaticResource Btn.Nav}" Command="{Binding ToggleScramblesCommand}" i:Btn.IsActive="{Binding IsScramblesOpen}"
+                                    ToolTip="Your scratch pile: drop anything in, pull it out anywhere (Ctrl+Shift+S)">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource NavCount}" Text="{Binding Scrambles.Count}"
+                                               Visibility="{Binding Scrambles.Count, Converter={StaticResource CountVis}}" />
+                                    <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE7B8;" />
+                                    <TextBlock Text="Scrambles" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
                         </Border>
@@ -317,33 +330,48 @@
                                 <TextBlock Text="{Binding BusyText}" FontSize="11.5" Foreground="{DynamicResource B.TextMuted}" />
                             </StackPanel>
                         </Border>
+                        <ToggleButton Style="{StaticResource Toggle.Ghost}" IsChecked="{Binding IsScramblesOpen}" WindowChrome.IsHitTestVisibleInChrome="True"
+                                      Padding="9,0" Height="28" MinHeight="0" ToolTip="Scrambles: your scratch pile (Ctrl+Shift+S)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE7B8;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                                <TextBlock Text="{Binding Scrambles.Count}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"
+                                           Visibility="{Binding Scrambles.Count, Converter={StaticResource CountVis}}" />
+                            </StackPanel>
+                        </ToggleButton>
                     </StackPanel>
                 </Grid>
 
                 <!-- page -->
                 <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding CurrentPage}" Focusable="False" IsTabStop="False" />
             </Grid>
+
+            <!-- ============================================================ Scrambles drawer -->
+            <Border x:Name="ScramblesHost" Grid.Column="2" Width="304" Margin="0,44,0,0" Visibility="{Binding IsScramblesOpen, Converter={StaticResource BoolVis}}">
+                <views:ScramblesView DataContext="{Binding Scrambles}" />
+            </Border>
+
+            <!-- drop (over the sidebar and the page; the drawer stays a target of its own) -->
+            <Grid Grid.ColumnSpan="2" IsHitTestVisible="False" Visibility="{Binding IsDropActive, Converter={StaticResource BoolVis}}">
+                <Border Background="{DynamicResource B.Overlay}" Opacity="0.75" />
+                <Grid Margin="28">
+                    <Rectangle RadiusX="18" RadiusY="18" StrokeThickness="2" StrokeDashArray="6 5" Stroke="{DynamicResource B.Accent}" Fill="{DynamicResource B.AccentSofter}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource B.AccentSoft}" HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource T.Icon}" FontSize="26" Text="&#xE896;" Foreground="{DynamicResource B.Accent}" />
+                        </Border>
+                        <TextBlock Text="{Binding DropHint}" Style="{StaticResource T.H2}" Margin="0,16,0,0" HorizontalAlignment="Center" />
+                        <TextBlock Text="Files are copied into your vault and named by your import pattern" Style="{StaticResource T.Muted}" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
         </Grid>
 
         <!-- ============================================================ overlays -->
-        <!-- drop -->
-        <Grid IsHitTestVisible="False" Visibility="{Binding IsDropActive, Converter={StaticResource BoolVis}}">
-            <Border Background="{DynamicResource B.Overlay}" Opacity="0.75" />
-            <Grid Margin="28">
-                <Rectangle RadiusX="18" RadiusY="18" StrokeThickness="2" StrokeDashArray="6 5" Stroke="{DynamicResource B.Accent}" Fill="{DynamicResource B.AccentSofter}" />
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource B.AccentSoft}" HorizontalAlignment="Center">
-                        <TextBlock Style="{StaticResource T.Icon}" FontSize="26" Text="&#xE896;" Foreground="{DynamicResource B.Accent}" />
-                    </Border>
-                    <TextBlock Text="{Binding DropHint}" Style="{StaticResource T.H2}" Margin="0,16,0,0" HorizontalAlignment="Center" />
-                    <TextBlock Text="Files are copied into your vault and named by your import pattern" Style="{StaticResource T.Muted}" Margin="0,6,0,0" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Grid>
-        </Grid>
 
         <!-- lightbox / editor -->
         <ContentControl Content="{Binding Lightbox}" Focusable="False" IsTabStop="False" />
         <ContentControl Content="{Binding Editor}" Focusable="False" IsTabStop="False" />
+        <ContentControl Content="{Binding Animatic}" Focusable="False" IsTabStop="False" />
 
         <!-- command palette -->
         <Grid Visibility="{Binding Palette, Converter={StaticResource NullVis}}">

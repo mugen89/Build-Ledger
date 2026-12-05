@@ -153,7 +153,7 @@
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE8EF;" ToolTip="Stamp it (date, time, name, approval…)"
                             i:MenuBehavior.Source="{Binding StampMenuSource}" i:MenuBehavior.OpenOnClick="True" />
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE71B;" ToolTip="Connect to another entry" Command="{Binding ConnectCommand}" />
-                    <ToggleButton Style="{StaticResource Toggle.Icon}" Content="&#xE8A0;" IsChecked="{Binding ShowSidePanel}" ToolTip="Links &amp; details panel" />
+                    <ToggleButton x:Name="PanelToggle" Style="{StaticResource Toggle.Icon}" Content="&#xE8A0;" IsChecked="{Binding SidePanelToggle}" ToolTip="Links &amp; details panel" />
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE712;" ToolTip="More" i:MenuBehavior.Source="{Binding}" i:MenuBehavior.OpenOnClick="True" />
                 </StackPanel>
             </Grid>
@@ -370,6 +370,10 @@
             <ContentControl Grid.Row="2" Content="{Binding Gallery}" Focusable="False" IsTabStop="False"
                             Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=gallery}" />
 
+            <!-- storyboard -->
+            <ContentControl Grid.Row="2" Content="{Binding Storyboard}" Focusable="False" IsTabStop="False"
+                            Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=storyboard}" />
+
             <!-- ======================================================== child prompts -->
             <ScrollViewer Grid.Row="2" Style="{StaticResource PageScroll}" Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=prompts}">
                 <StackPanel Margin="40,18,28,48" MaxWidth="1040" HorizontalAlignment="Stretch">
@@ -540,10 +544,13 @@
         </Grid>
 
         <!-- ============================================================ side panel -->
-        <Border Grid.Column="1" Width="300" BorderBrush="{DynamicResource B.Border}" BorderThickness="1,0,0,0" Background="{DynamicResource B.Sidebar}"
-                Visibility="{Binding ShowSidePanel, Converter={StaticResource BoolVis}}">
+        <Border x:Name="SidePanel" Grid.Column="1" Width="300" BorderBrush="{DynamicResource B.Border}" BorderThickness="1,0,0,0" Background="{DynamicResource B.Sidebar}"
+                Visibility="{Binding IsSidePanelShown, Converter={StaticResource BoolVis}}">
             <ScrollViewer Style="{StaticResource PageScroll}">
                 <StackPanel Margin="18,18,16,24">
+                    <!-- floating on a narrow page: a way to put it away again -->
+                    <Button Style="{StaticResource Btn.IconSm}" Content="&#xE711;" Command="{Binding CloseFloatingPanelCommand}" ToolTip="Close the panel"
+                            HorizontalAlignment="Right" Margin="0,-8,-6,4" Visibility="{Binding IsNarrow, Converter={StaticResource BoolVis}}" />
                     <!-- connections -->
                     <DockPanel Margin="0,0,0,8">
                         <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE710;" Command="{Binding ConnectCommand}" ToolTip="Connect" />

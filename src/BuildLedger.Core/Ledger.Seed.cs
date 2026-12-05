@@ -160,22 +160,119 @@ public sealed partial class Ledger
         var approved = GetStampTemplates().FirstOrDefault(t => t.Name == "Approved");
         if (approved != null) ApplyStamp(sword.Id, ItemTypes.Entry, approved);
 
-        var board = CreateBoardNote(p.Id, 772, 196, "Theme: protecting a flame vs. becoming one.", "#FBBF24");
-        Connect(board.Id, note.Id, "");
+        var mainBoard = GetCurrentBoard(p.Id);
+        var theme = CreateBoardNote(mainBoard, 772, 196, "Theme: protecting a flame vs. becoming one.", "#FBBF24");
+        Connect(theme.Id, note.Id, "");
 
+        var portraits = new Dictionary<string, Asset>();
         if (makeImage != null)
         {
             foreach (var (e, color) in new[] { (kael, "#2FBF71"), (sera, "#F97316"), (king, "#A78BFA"), (sword, "#FBBF24"), (village, "#60A5FA"), (citadel, "#94A3B8") })
             {
                 var path = makeImage(e.Title, color);
                 if (path == null) continue;
-                try { ImportFiles(AssetOwner.Of(GetEntry(e.Id)!), [path], null); }
+                try
+                {
+                    var imported = ImportFiles(AssetOwner.Of(GetEntry(e.Id)!), [path], null);
+                    if (imported.Count > 0) portraits[e.Id] = imported[0];
+                }
                 finally { TryDeleteFile(path); }
             }
         }
 
+        SeedDemoStoryboard(p, kael, sera, king, village, makeImage);
+        SeedDemoStory(p);
+
+        // A curated board next to the automatic one: only what was pulled onto it.
+        var mood = CreateBoard(p.Id, "Mood board");
+        PlaceOnBoard(mood.Id, kael.Id, ItemTypes.Entry, 60, 60);
+        PlaceOnBoard(mood.Id, sera.Id, ItemTypes.Entry, 292, 60);
+        PlaceOnBoard(mood.Id, citadel.Id, ItemTypes.Entry, 524, 60);
+        double imageX = 60;
+        foreach (var id in new[] { village.Id, sword.Id, king.Id })
+        {
+            if (!portraits.TryGetValue(id, out var img)) continue;
+            PlaceOnBoard(mood.Id, img.Id, ItemTypes.Asset, imageX, 300, 220);
+            imageX += 244;
+        }
+        CreateBoardNote(mood, 788, 70, "Palette: charcoal, moss green, ember orange.\nEmbers are the only saturated color.", "#4ADE80");
+        CreateBoardNote(mood, 788, 300, "Mood: quiet ruins, falling ash, warm rim light.", "#94A3B8");
+        MarkBoardOpened(mainBoard.Id);
+
         p.IsPinned = true;
         SaveProject(p);
         return GetProject(p.Id)!;
+    }
+
+    void SeedDemoStoryboard(Project p, Entry kael, Entry sera, Entry king, Entry village, Func<string, string, string?>? makeImage)
+    {
+        var sb = CreateEntry(p.Id, EntryKinds.Storyboard, "Opening — Ashfall");
+        sb.Summary = "Intro cutscene: Kael finds Seraphine in the ruins.";
+        sb.Status = Statuses.Wip;
+        var fields = GetFields(sb.Id).ToList();
+        void Set(string label, string value)
+        {
+            var f = fields.FirstOrDefault(x => string.Equals(x.Label, label, StringComparison.OrdinalIgnoreCase));
+            if (f != null) f.Value = value;
+        }
+        Set("Sequence / Scene", "Prologue — the ruins");
+        Set("Setting", $"[[{village.Title}]] at dusk");
+        Set("Characters", $"[[{kael.Title}]], [[{sera.Title}]], [[{king.Title}]]");
+        Set("Mood / Tone", "Quiet, grey, then a burst of fire");
+        Set("Aspect ratio", "2.39:1");
+        SaveEntry(sb, fields);
+
+        (string Shot, string Camera, string Action, string Dialogue, string Sound, int Ms, string Transition, string Color)[] shots =
+        [
+            ("Establishing", "Static", $"Ash falls over the ruins of [[{village.Title}]]. A crow lands on a burnt sign.", "", "Wind, a distant bell", 4000, "Fade in", "#60A5FA"),
+            ("Wide", "Tracking", $"[[{kael.Title}]] walks through the ash, cloak dragging.", "", "Footsteps in ash", 3000, "Cut", "#2FBF71"),
+            ("Close-up", "Push in", "A faint glow under a collapsed roof.", "", "Crackle of embers", 2500, "Cut", "#FBBF24"),
+            ("Medium", "Handheld", $"Kael lifts a beam: [[{sera.Title}]] stares back, her hands on fire.", "SERAPHINE: Stay back. I can't hold it!", "Roar of flame", 3500, "Smash cut", "#F97316"),
+            ("Extreme wide", "Crane", $"On the ridge, the ember crown of [[{king.Title}]] rises.", "", "Low choir swell", 5000, "Fade to black", "#A78BFA"),
+        ];
+        int i = 0;
+        foreach (var s in shots)
+        {
+            i++;
+            StoryPanel panel;
+            var path = makeImage?.Invoke($"Shot {i} — {s.Shot}", s.Color);
+            if (path != null)
+            {
+                try { panel = AddPanelsFromFiles(GetEntry(sb.Id)!, [path]).FirstOrDefault() ?? AddPanel(sb.Id); }
+                finally { TryDeleteFile(path); }
+            }
+            else panel = AddPanel(sb.Id);
+            panel.Shot = s.Shot;
+            panel.Camera = s.Camera;
+            panel.Action = s.Action;
+            panel.Dialogue = s.Dialogue;
+            panel.Sound = s.Sound;
+            panel.DurationMs = s.Ms;
+            panel.Transition = s.Transition;
+            SavePanel(panel);
+        }
+    }
+
+    void SeedDemoStory(Project p)
+    {
+        var prologue = CreateLane(p.Id, "Prologue", "#60A5FA");
+        var act1 = CreateLane(p.Id, "Act I — The Burning Road", "#FBBF24");
+        var act2 = CreateLane(p.Id, "Act II — The Cold Hearth", "#A78BFA");
+        var endings = CreateLane(p.Id, "Endings", "#F472B6");
+
+        CreateCard(p.Id, prologue.Id, StoryCardKinds.Scene, "Ashfall over Duskhollow", "Kael searches the ruins and finds [[Seraphine Vale]] hiding under a collapsed roof.");
+        var help = CreateCard(p.Id, prologue.Id, StoryCardKinds.Choice, "Help her or walk away?", "Her fire is out of control. Kael can calm her, or leave her to the soldiers.");
+        var escort = CreateCard(p.Id, act1.Id, StoryCardKinds.Beat, "The escort begins", "Kael swears a new oath, to a person instead of a crown.");
+        CreateCard(p.Id, act1.Id, StoryCardKinds.Gameplay, "Ember shield", "Kael blocks fire with [[Emberfang]] and stores the heat. This teaches the heat mechanic.");
+        CreateCard(p.Id, act1.Id, StoryCardKinds.Twist, "The crown remembers", "[[The Hollow King]] calls Seraphine by her mother's name.");
+        CreateCard(p.Id, act2.Id, StoryCardKinds.Question, "Who forged Emberfang?", "Is the sword older than the citadel?");
+        var giveUp = CreateCard(p.Id, act2.Id, StoryCardKinds.Choice, "Give up the flame?", "Seraphine can pour her fire into the Cold Hearth and become ordinary.");
+        var endures = CreateCard(p.Id, endings.Id, StoryCardKinds.Ending, "The flame endures", "Seraphine keeps her fire; Kael grows old guarding the new citadel.");
+        var crown = CreateCard(p.Id, endings.Id, StoryCardKinds.Ending, "Crown of embers", "Seraphine takes the crown and becomes what she feared.");
+
+        Connect(help.Id, escort.Id, "Help her");
+        Connect(help.Id, crown.Id, "Walk away");
+        Connect(giveUp.Id, endures.Id, "Keep the flame");
+        Connect(giveUp.Id, crown.Id, "Take the crown");
     }
 }

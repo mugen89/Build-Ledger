@@ -30,11 +30,9 @@ public sealed partial class Ledger
 
         e.DiscardRel = rel;
         e.DiscardedAt = Now();
+        // Board placements are kept (discarded entries are simply not shown) so a restore puts the card back.
         using (var c = Open())
-        {
             c.Execute("UPDATE entries SET discard_rel=@DiscardRel, discarded_at=@DiscardedAt WHERE id=@Id", e);
-            c.Execute("DELETE FROM board_positions WHERE item_id=@Id", new { e.Id });
-        }
         WriteProjectMirror(e.ProjectId != null ? GetProject(e.ProjectId) : null);
         Raise(ChangeKind.Entries, e.Id, e.ProjectId);
         Raise(ChangeKind.Discards);
@@ -87,8 +85,9 @@ public sealed partial class Ledger
             using var tx = c.BeginTransaction();
             c.Execute("DELETE FROM item_tags WHERE item_id IN @itemIds", new { itemIds }, tx);
             c.Execute("DELETE FROM stamps WHERE item_id IN @itemIds", new { itemIds }, tx);
-            c.Execute("DELETE FROM connections WHERE from_id=@id OR to_id=@id", new { id }, tx);
-            c.Execute("DELETE FROM board_positions WHERE item_id=@id", new { id }, tx);
+            ForgetBoardItem(c, tx, id);
+            foreach (var a in assets) ForgetBoardItem(c, tx, a.Id);
+            c.Execute("UPDATE story_cards SET entry_id=NULL WHERE entry_id=@id", new { id }, tx);
             c.Execute("UPDATE entries SET parent_id=NULL WHERE parent_id=@id", new { id }, tx);
             c.Execute("UPDATE projects SET cover_asset_id=NULL WHERE cover_asset_id IN @itemIds", new { itemIds }, tx);
             c.Execute("DELETE FROM entries WHERE id=@id", new { id }, tx);
@@ -181,6 +180,8 @@ public sealed partial class Ledger
             c.Execute("UPDATE entries SET cover_asset_id=NULL WHERE cover_asset_id=@id", new { id }, tx);
             c.Execute("UPDATE projects SET cover_asset_id=NULL WHERE cover_asset_id=@id", new { id }, tx);
             c.Execute("UPDATE assets SET parent_asset_id=NULL WHERE parent_asset_id=@id", new { id }, tx);
+            c.Execute("UPDATE story_panels SET asset_id=NULL WHERE asset_id=@id", new { id }, tx);
+            ForgetBoardItem(c, tx, id);
             c.Execute("DELETE FROM assets WHERE id=@id", new { id }, tx);
             tx.Commit();
         }
@@ -252,7 +253,8 @@ public sealed partial class Ledger
             var entryIds = entries.Select(e => e.Id).ToList();
             var assets = c.Query<Asset>("SELECT * FROM assets WHERE project_id=@id OR entry_id IN @entryIds", new { id, entryIds }).ToList();
             var notes = c.Query<string>("SELECT id FROM board_notes WHERE project_id=@id", new { id }).ToList();
-            var itemIds = entryIds.Concat(assets.Select(a => a.Id)).Concat(notes).Append(id).ToList();
+            var cards = c.Query<string>("SELECT id FROM story_cards WHERE project_id=@id", new { id }).ToList();
+            var itemIds = entryIds.Concat(assets.Select(a => a.Id)).Concat(notes).Concat(cards).Append(id).ToList();
 
             foreach (var e in entries.Where(e => e.DiscardRel != null)) DeletePath(Full(e.DiscardRel!), isDirectory: true);
             foreach (var a in assets.Where(a => a.DiscardRel != null)) DeletePath(Full(a.DiscardRel!), isDirectory: false);
@@ -261,7 +263,7 @@ public sealed partial class Ledger
             c.Execute("DELETE FROM item_tags WHERE item_id IN @itemIds", new { itemIds }, tx);
             c.Execute("DELETE FROM stamps WHERE item_id IN @itemIds", new { itemIds }, tx);
             c.Execute("DELETE FROM connections WHERE from_id IN @itemIds OR to_id IN @itemIds", new { itemIds }, tx);
-            c.Execute("DELETE FROM board_positions WHERE project_id=@id", new { id }, tx);
+            c.Execute("DELETE FROM board_items WHERE item_id IN @itemIds", new { itemIds }, tx);
             c.Execute("UPDATE entries SET parent_id=NULL WHERE parent_id IN @entryIds", new { entryIds }, tx);
             c.Execute("DELETE FROM projects WHERE id=@id", new { id }, tx);
             tx.Commit();
@@ -296,6 +298,9 @@ public sealed partial class Ledger
             items.Add(new DiscardItem(ItemTypes.Asset, a.Id, a.FileName, origin, a.DiscardedAt!.Value, a.Kind, AssetPath(a)));
         }
 
+        foreach (var s in c.Query<Scrap>("SELECT * FROM scraps WHERE discarded_at IS NOT NULL"))
+            items.Add(new DiscardItem(ItemTypes.Scrap, s.Id, s.FileName, "Scrambles", s.DiscardedAt!.Value, s.Kind, ScrapPath(s)));
+
         return items.OrderByDescending(i => i.DiscardedAt).ToList();
     }
 
@@ -306,6 +311,7 @@ public sealed partial class Ledger
             SELECT (SELECT COUNT(*) FROM projects WHERE discarded_at IS NOT NULL)
                  + (SELECT COUNT(*) FROM entries WHERE discarded_at IS NOT NULL)
                  + (SELECT COUNT(*) FROM assets WHERE discarded_at IS NOT NULL)
+                 + (SELECT COUNT(*) FROM scraps WHERE discarded_at IS NOT NULL)
             """);
     }
 
@@ -316,6 +322,7 @@ public sealed partial class Ledger
             case ItemTypes.Project: RestoreProject(id); break;
             case ItemTypes.Entry: RestoreEntry(id); break;
             case ItemTypes.Asset: RestoreAsset(id); break;
+            case ItemTypes.Scrap: RestoreScrap(id); break;
         }
     }
 
@@ -326,6 +333,7 @@ public sealed partial class Ledger
             case ItemTypes.Project: DeleteProjectPermanently(id); break;
             case ItemTypes.Entry: DeleteEntryPermanently(id); break;
             case ItemTypes.Asset: DeleteAssetPermanently(id); break;
+            case ItemTypes.Scrap: DeleteScrapPermanently(id); break;
         }
     }
 
@@ -333,7 +341,7 @@ public sealed partial class Ledger
     {
         var items = GetDiscards();
         // Assets first, then entries, then projects (children before parents).
-        foreach (var i in items.OrderBy(i => i.Type == ItemTypes.Asset ? 0 : i.Type == ItemTypes.Entry ? 1 : 2))
+        foreach (var i in items.OrderBy(i => i.Type is ItemTypes.Asset or ItemTypes.Scrap ? 0 : i.Type == ItemTypes.Entry ? 1 : 2))
             DeleteItemPermanently(i.Type, i.Id);
         return items.Count;
     }

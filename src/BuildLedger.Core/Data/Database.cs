@@ -41,6 +41,7 @@ public sealed class Database
     public static IReadOnlyList<Migration> Migrations { get; } =
     [
         new(1, "Initial schema", Schema.V1),
+        new(2, "Scrambles, several boards per project, storyboards and story outlines", Schema.V2, Schema.MoveBoardsToV2),
     ];
 
     /// <summary>The schema version this build writes (the last migration's number).</summary>

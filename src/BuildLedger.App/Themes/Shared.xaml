@@ -446,6 +446,61 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:RenameReferencesDialog}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource T.Muted}" TextWrapping="Wrap">
+                <Run Text="[[Links]] already point to" /><Run Text="{Binding NewTitle, Mode=OneWay, StringFormat=' “{0}”'}" FontWeight="SemiBold" Foreground="{DynamicResource B.Text}" /><Run Text=". These places still use the old name as plain text. Tick the ones to rename:" />
+            </TextBlock>
+            <DockPanel Margin="0,12,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource Btn.Link}" FontSize="12" Content="Select all" Command="{Binding SelectAllCommand}" />
+                    <TextBlock Text="  ·  " Style="{StaticResource T.Faint}" />
+                    <Button Style="{StaticResource Btn.Link}" FontSize="12" Content="None" Command="{Binding SelectNoneCommand}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource T.Caption}" Margin="0" VerticalAlignment="Center">
+                    <Run Text="{Binding Items.Count, Mode=OneWay}" /><Run Text=" FOUND" />
+                </TextBlock>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:RenameHitItem}">
+                        <Border x:Name="row" CornerRadius="9" Padding="10,8,12,9" Margin="0,0,0,6" Background="{DynamicResource B.Surface}"
+                                BorderBrush="{DynamicResource B.Border}" BorderThickness="1">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource T.Icon}" FontSize="12" Text="{Binding Glyph}" VerticalAlignment="Top" Margin="0,3,9,0"
+                                           Foreground="{DynamicResource B.TextFaint}" />
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" Padding="7,1" Background="{DynamicResource B.Control}" Margin="8,0,0,0"
+                                                Visibility="{Binding IsPartial, Converter={StaticResource BoolVis}}" ToolTip="Only part of the name matched: check that it means this entry">
+                                            <TextBlock Text="single word" FontSize="10.5" Foreground="{DynamicResource B.TextMuted}" />
+                                        </Border>
+                                        <TextBlock TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Owner, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " Foreground="{DynamicResource B.TextFaint}" /><Run Text="{Binding Where, Mode=OneWay}" Foreground="{DynamicResource B.TextMuted}" />
+                                        </TextBlock>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Snippet}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource B.TextMuted}" Margin="0,3,0,0"
+                                               MaxHeight="34" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding Hit.From, Mode=OneWay}" Foreground="{DynamicResource B.TextFaint}" TextDecorations="Strikethrough" /><Run Text="  →  " Foreground="{DynamicResource B.TextFaint}" /><Run Text="{Binding Hit.To, Mode=OneWay}" Foreground="{DynamicResource B.Accent}" FontWeight="SemiBold" /><Run Text="{Binding CountText, Mode=OneWay}" Foreground="{DynamicResource B.TextFaint}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource T.Faint}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasPartial, Converter={StaticResource BoolVis}}"
+                       Text="Single-word matches (a surname on its own, say) are left unticked. Tick them if they mean this entry." />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- Dialog chrome: title, body (by type), error, buttons -->
     <DataTemplate x:Key="Tmpl.DialogChrome" DataType="{x:Type svc:DialogViewModel}">
         <Border Width="{Binding Width}" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"

@@ -274,8 +274,10 @@ public sealed class LedgerTests : IDisposable
         _ledger.Connect(a.Id, b.Id, "rival of");
         Assert.Equal("rival of", _ledger.GetConnections(b.Id).Single().Label);
         Assert.Single(_ledger.GetLinkEdgesAmong([a, b]));
-        _ledger.SaveBoardPositions(p.Id, [(a.Id, 10, 20)]);
-        Assert.Equal((10d, 20d), _ledger.GetBoardPositions(p.Id)[a.Id]);
+        var board = _ledger.GetCurrentBoard(p.Id);
+        _ledger.SavePlacements(board.Id, [new BoardPlacement { BoardId = board.Id, ItemId = a.Id, ItemType = ItemTypes.Entry, X = 10, Y = 20 }]);
+        var placed = _ledger.GetPlacements(board.Id).Single(x => x.ItemId == a.Id);
+        Assert.Equal((10d, 20d), (placed.X, placed.Y));
     }
 
     [Fact]

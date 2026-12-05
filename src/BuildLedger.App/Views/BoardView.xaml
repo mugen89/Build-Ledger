@@ -4,19 +4,156 @@
              xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
              xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
              x:Name="Self">
+    <UserControl.Resources>
+        <DropShadowEffect x:Key="CardShadow" BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.28" Color="Black" />
+
+        <!-- entry card -->
+        <DataTemplate x:Key="Board.Entry" DataType="{x:Type vm:BoardItem}">
+            <Border x:Name="card" Width="{Binding Width}" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
+                    CornerRadius="12" Cursor="SizeAll" ToolTip="{Binding Card.Snippet}" ToolTipService.InitialShowDelay="1200" Effect="{StaticResource CardShadow}">
+                <StackPanel>
+                    <Grid Height="96" i:Clip.CornerRadius="11" Visibility="{Binding Card.HasCover, Converter={StaticResource BoolVis}}">
+                        <Image Stretch="UniformToFill" i:Img.Size="380" i:Img.Path="{Binding Card.CoverPath}" />
+                    </Grid>
+                    <StackPanel Margin="11,9,11,10">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock Style="{StaticResource T.Icon}" FontSize="10.5" Text="{Binding Card.Kind, Converter={StaticResource KindGlyph}}"
+                                       Foreground="{Binding Card.Kind, Converter={StaticResource KindBrush}}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding Card.KindName, Converter={StaticResource Upper}}" FontSize="9.5" FontWeight="Bold"
+                                       Foreground="{Binding Card.Kind, Converter={StaticResource KindBrush}}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Card.Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <Trigger SourceName="card" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource B.BorderStrong}" />
+                </Trigger>
+                <DataTrigger Binding="{Binding IsLinkSource}" Value="True">
+                    <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- sticky note -->
+        <DataTemplate x:Key="Board.Note" DataType="{x:Type vm:BoardItem}">
+            <Border Width="{Binding Width}" CornerRadius="4" MinHeight="110" Background="{Binding Color, Converter={StaticResource HexBrush}}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="280" Opacity="0.35" Color="Black" />
+                </Border.Effect>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Tag="grip" Height="16" Background="#14000000" CornerRadius="4,4,0,0" Cursor="SizeAll" />
+                    <TextBox x:Name="noteText" Style="{StaticResource TextBox.Bare}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Foreground="#1B1B1B"
+                             CaretBrush="#1B1B1B" AcceptsReturn="True" TextWrapping="Wrap" FontSize="13.5" Padding="10,6,10,14"
+                             FontFamily="{DynamicResource F.Editor}" i:Hint.Text="Write something…" />
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- picture -->
+        <DataTemplate x:Key="Board.Image" DataType="{x:Type vm:BoardItem}">
+            <Border x:Name="frame" Width="{Binding Width}" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
+                    CornerRadius="10" Padding="4" Cursor="SizeAll" Effect="{StaticResource CardShadow}" ToolTip="{Binding FileCaption}" ToolTipService.InitialShowDelay="1200">
+                <StackPanel>
+                    <Grid Height="{Binding ImageHeight}" i:Clip.CornerRadius="7" Background="{DynamicResource B.Placeholder}">
+                        <Image Stretch="UniformToFill" i:Img.Size="720" i:Img.Path="{Binding Path}" />
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" CornerRadius="6" Padding="5,2" Background="#C0B91C1C"
+                                Visibility="{Binding FileExists, Converter={StaticResource BoolVisInv}}">
+                            <TextBlock Text="MISSING" FontSize="9.5" FontWeight="Bold" Foreground="White" />
+                        </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding Asset.Caption}" FontSize="11.5" Foreground="{DynamicResource B.TextMuted}" TextWrapping="Wrap" MaxHeight="34"
+                               TextTrimming="CharacterEllipsis" Margin="4,5,4,2" Visibility="{Binding Asset.Caption, Converter={StaticResource NullVis}}" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsLinkSource}" Value="True">
+                    <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- other file -->
+        <DataTemplate x:Key="Board.File" DataType="{x:Type vm:BoardItem}">
+            <Border x:Name="frame" Width="{Binding Width}" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
+                    CornerRadius="10" Padding="10,9" Cursor="SizeAll" Effect="{StaticResource CardShadow}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource B.Control}" Margin="0,0,10,0">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="16" Text="{Binding FileGlyph}" Foreground="{DynamicResource B.TextMuted}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FileCaption}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding FileDetails}" Style="{StaticResource T.Faint}" FontSize="11" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsLinkSource}" Value="True">
+                    <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- story card -->
+        <DataTemplate x:Key="Board.Card" DataType="{x:Type vm:BoardItem}">
+            <Border x:Name="frame" Width="{Binding Width}" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
+                    CornerRadius="10" Cursor="SizeAll" Effect="{StaticResource CardShadow}" ToolTip="{Binding StoryCard.Text}" ToolTipService.InitialShowDelay="1200">
+                <Grid>
+                    <Border Width="4" HorizontalAlignment="Left" CornerRadius="10,0,0,10" Background="{Binding StoryCard.Color, Converter={StaticResource HexBrush}}" />
+                    <StackPanel Margin="14,9,11,10">
+                        <DockPanel Margin="0,0,0,3">
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource T.Icon}" FontSize="10" Text="&#xE8A5;" Foreground="{DynamicResource B.TextFaint}"
+                                       Visibility="{Binding StoryCard.HasEntry, Converter={StaticResource BoolVis}}" ToolTip="Has its own narrative entry" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="10.5" Text="{Binding StoryCard.Glyph}" Margin="0,0,6,0"
+                                           Foreground="{Binding StoryCard.Color, Converter={StaticResource HexBrush}}" />
+                                <TextBlock Text="{Binding StoryCard.KindName, Converter={StaticResource Upper}}" FontSize="9.5" FontWeight="Bold"
+                                           Foreground="{Binding StoryCard.Color, Converter={StaticResource HexBrush}}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="{Binding StoryCard.DisplayTitle}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding StoryCard.Snippet}" FontSize="12" Foreground="{DynamicResource B.TextMuted}" TextWrapping="Wrap" MaxHeight="50"
+                                   TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="{Binding StoryCard.Snippet, Converter={StaticResource NullVis}}" />
+                        <TextBlock Text="{Binding StoryCard.LaneTitle}" Style="{StaticResource T.Faint}" FontSize="10.5" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsLinkSource}" Value="True">
+                    <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="TrayTab" TargetType="RadioButton" BasedOn="{StaticResource Radio.Segment}">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- toolbar -->
-        <Grid Margin="40,12,28,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ItemsControl ItemsSource="{Binding KindFilters}" VerticalAlignment="Center">
+        <!-- toolbar: board switcher · kind filters · tools (the filters get a row of their own when space runs out) -->
+        <i:ToolbarPanel Margin="40,12,28,10" RowGap="6">
+            <!-- board switcher -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,12,0" Visibility="{Binding IsStory, Converter={StaticResource BoolVisInv}}">
+                <Button Style="{StaticResource Btn.Secondary}" Padding="10,0" MinHeight="30" i:MenuBehavior.Source="{Binding BoardMenuSource}" i:MenuBehavior.OpenOnClick="True"
+                        ToolTip="Switch board · new, rename, duplicate, delete">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE81E;" Foreground="{DynamicResource B.Accent}" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding BoardTitle}" FontWeight="SemiBold" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Boards.Count, StringFormat=' · {0}'}" Foreground="{DynamicResource B.TextFaint}" Visibility="{Binding HasManyBoards, Converter={StaticResource BoolVis}}" />
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="8" Text="&#xE70D;" Margin="9,1,0,0" Foreground="{DynamicResource B.TextMuted}" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Btn.Icon}" Content="&#xE710;" Command="{Binding NewBoardCommand}" ToolTip="New board" Margin="2,0,0,0" Width="30" Height="30" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding KindFilters}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding IsStory, Converter={StaticResource BoolVisInv}}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel />
@@ -33,27 +170,35 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+            <WrapPanel VerticalAlignment="Top">
                 <ToggleButton Style="{StaticResource Toggle.Ghost}" IsChecked="{Binding ShowConnections}" Margin="0,0,4,0" ToolTip="Show connections">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE71B;" Margin="0,0,6,0" />
                         <TextBlock Text="Connections" />
                     </StackPanel>
                 </ToggleButton>
-                <ToggleButton Style="{StaticResource Toggle.Ghost}" IsChecked="{Binding ShowLinks}" Margin="0,0,12,0" ToolTip="Show [[links]] from notes as dashed lines">
+                <ToggleButton Style="{StaticResource Toggle.Ghost}" IsChecked="{Binding ShowLinks}" Margin="0,0,12,0" ToolTip="Show [[links]] from notes as dashed lines"
+                              Visibility="{Binding IsStory, Converter={StaticResource BoolVisInv}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="[[ ]]" FontFamily="{StaticResource F.Mono}" FontSize="11" Margin="0,0,6,0" />
                         <TextBlock Text="Links" />
                     </StackPanel>
                 </ToggleButton>
+                <Button Style="{StaticResource Btn.Soft}" Command="{Binding AddCardCommand}" Margin="0,0,6,0" Visibility="{Binding IsStory, Converter={StaticResource BoolVis}}"
+                        ToolTip="A new story card (or double-click empty space)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE710;" Margin="0,0,7,0" />
+                        <TextBlock Text="Card" />
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Btn.Soft}" Command="{Binding AddNoteCommand}" CommandParameter="{x:Null}" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE70B;" Margin="0,0,7,0" />
                         <TextBlock Text="Sticky note" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource Btn.Icon}" Content="&#xE8A9;" Command="{Binding AutoArrangeCommand}" ToolTip="Arrange cards in columns" />
-                <Border Style="{StaticResource Segment.Host}" Margin="8,0,0,0" Padding="2">
+                <Button Style="{StaticResource Btn.Icon}" Content="&#xE8A9;" Command="{Binding AutoArrangeCommand}" ToolTip="Arrange in columns" />
+                <Border Style="{StaticResource Segment.Host}" Margin="8,0,8,0" Padding="2">
                     <StackPanel Orientation="Horizontal">
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE71F;" Command="{Binding ZoomOutCommand}" ToolTip="Zoom out (Ctrl+Wheel)" />
                         <Button Style="{StaticResource Btn.Bare}" Command="{Binding ResetZoomCommand}" ToolTip="Reset zoom" MinWidth="44" VerticalAlignment="Stretch">
@@ -63,179 +208,315 @@
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8A3;" Command="{Binding ZoomInCommand}" ToolTip="Zoom in (Ctrl+Wheel)" />
                     </StackPanel>
                 </Border>
-            </StackPanel>
-        </Grid>
-
-        <!-- canvas -->
-        <Border Grid.Row="1" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,1,0,0" ClipToBounds="True">
-            <Grid>
-                <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <Grid x:Name="Surface" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" HorizontalAlignment="Left" VerticalAlignment="Top">
-                        <Grid.LayoutTransform>
-                            <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
-                        </Grid.LayoutTransform>
-                        <Grid.Background>
-                            <DrawingBrush TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute" Viewbox="0,0,24,24" ViewboxUnits="Absolute">
-                                <DrawingBrush.Drawing>
-                                    <DrawingGroup>
-                                        <GeometryDrawing Brush="{DynamicResource B.Bg}">
-                                            <GeometryDrawing.Geometry>
-                                                <RectangleGeometry Rect="0,0,24,24" />
-                                            </GeometryDrawing.Geometry>
-                                        </GeometryDrawing>
-                                        <GeometryDrawing Brush="{DynamicResource B.BorderStrong}">
-                                            <GeometryDrawing.Geometry>
-                                                <EllipseGeometry Center="12,12" RadiusX="1" RadiusY="1" />
-                                            </GeometryDrawing.Geometry>
-                                        </GeometryDrawing>
-                                    </DrawingGroup>
-                                </DrawingBrush.Drawing>
-                            </DrawingBrush>
-                        </Grid.Background>
-
-                        <!-- edges -->
-                        <ItemsControl ItemsSource="{Binding Edges}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:BoardEdge}">
-                                    <Canvas x:Name="root" i:MenuBehavior.Source="{Binding}">
-                                        <!-- wide invisible hit line -->
-                                        <Line X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="Transparent" StrokeThickness="12" Cursor="Hand" />
-                                        <Line x:Name="line" X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="{DynamicResource B.Accent}"
-                                              StrokeThickness="1.8" IsHitTestVisible="False" Opacity="0.85" />
-                                        <Polygon x:Name="arrow" Points="{Binding ArrowPoints}" Fill="{DynamicResource B.Accent}" IsHitTestVisible="False" Opacity="0.85" />
-                                        <Canvas Canvas.Left="{Binding LabelX}" Canvas.Top="{Binding LabelY}">
-                                            <Border x:Name="label" Tag="edgelabel" Canvas.Top="-11" Background="{DynamicResource B.Raised}"
-                                                    Canvas.Left="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource Mul}, ConverterParameter=-0.5}"
-                                                    BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="9" Padding="7,1,7,2"
-                                                    Visibility="{Binding HasLabel, Converter={StaticResource BoolVis}}" Cursor="Hand" ToolTip="Double-click to edit">
-                                                <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource B.TextMuted}" />
-                                            </Border>
-                                        </Canvas>
-                                    </Canvas>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsLink}" Value="True">
-                                            <Setter TargetName="line" Property="StrokeDashArray" Value="3 3" />
-                                            <Setter TargetName="line" Property="Stroke" Value="{DynamicResource B.TextFaint}" />
-                                            <Setter TargetName="line" Property="StrokeThickness" Value="1.3" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsDimmed}" Value="True">
-                                            <Setter TargetName="root" Property="Opacity" Value="0.15" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <Canvas IsHitTestVisible="False">
-                            <Line x:Name="TempLine" Stroke="{DynamicResource B.Accent}" StrokeThickness="2" StrokeDashArray="4 3" Visibility="Collapsed" />
-                        </Canvas>
-
-                        <!-- cards & notes -->
-                        <ItemsControl x:Name="ItemsLayer" ItemsSource="{Binding Items}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
-                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:BoardItem}">
-                                    <Grid x:Name="root" i:MenuBehavior.Source="{Binding}" i:SizeObserver.Observe="True" i:SizeObserver.Height="{Binding Height, Mode=OneWayToSource}">
-                                        <!-- entry card -->
-                                        <Border x:Name="card" Width="{Binding Width}" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
-                                                CornerRadius="12" Cursor="SizeAll" ToolTip="{Binding Card.Snippet}" ToolTipService.InitialShowDelay="1200">
-                                            <Border.Effect>
-                                                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.28" Color="Black" />
-                                            </Border.Effect>
-                                            <StackPanel>
-                                                <Grid Height="96" i:Clip.CornerRadius="11" Visibility="{Binding Card.HasCover, Converter={StaticResource BoolVis}}">
-                                                    <Image Stretch="UniformToFill" i:Img.Size="380" i:Img.Path="{Binding Card.CoverPath}" />
-                                                </Grid>
-                                                <StackPanel Margin="11,9,11,10">
-                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="10.5" Text="{Binding Card.Kind, Converter={StaticResource KindGlyph}}"
-                                                                   Foreground="{Binding Card.Kind, Converter={StaticResource KindBrush}}" Margin="0,0,6,0" />
-                                                        <TextBlock Text="{Binding Card.KindName, Converter={StaticResource Upper}}" FontSize="9.5" FontWeight="Bold"
-                                                                   Foreground="{Binding Card.Kind, Converter={StaticResource KindBrush}}" />
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding Card.Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <!-- connect handle -->
-                                        <Border x:Name="handle" Tag="handle" Width="16" Height="16" CornerRadius="8" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Margin="0,0,-8,0" Background="{DynamicResource B.Accent}" BorderBrush="{DynamicResource B.Bg}" BorderThickness="2.5"
-                                                Cursor="Cross" Visibility="Hidden" ToolTip="Drag onto another card to connect" />
-                                        <!-- sticky note -->
-                                        <Border x:Name="note" Width="{Binding Width}" CornerRadius="4" Visibility="Collapsed" MinHeight="110"
-                                                Background="{Binding Color, Converter={StaticResource HexBrush}}">
-                                            <Border.Effect>
-                                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="280" Opacity="0.35" Color="Black" />
-                                            </Border.Effect>
-                                            <DockPanel>
-                                                <Border DockPanel.Dock="Top" Tag="grip" Height="16" Background="#14000000" CornerRadius="4,4,0,0" Cursor="SizeAll" />
-                                                <TextBox x:Name="noteText" Style="{StaticResource TextBox.Bare}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Foreground="#1B1B1B"
-                                                         CaretBrush="#1B1B1B" AcceptsReturn="True" TextWrapping="Wrap" FontSize="13.5" Padding="10,6,10,12"
-                                                         FontFamily="{DynamicResource F.Editor}" i:Hint.Text="Write something…" />
-                                            </DockPanel>
-                                        </Border>
-                                    </Grid>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsNote}" Value="True">
-                                            <Setter TargetName="card" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="handle" Property="IsEnabled" Value="False" />
-                                            <Setter TargetName="note" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsMouseOver, ElementName=root}" Value="True" />
-                                                <Condition Binding="{Binding IsNote}" Value="False" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter TargetName="handle" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource B.BorderStrong}" />
-                                        </MultiDataTrigger>
-                                        <DataTrigger Binding="{Binding IsLinkSource}" Value="True">
-                                            <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsDimmed}" Value="True">
-                                            <Setter TargetName="root" Property="Opacity" Value="0.3" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- hints -->
-                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14" CornerRadius="8" Padding="10,5" Background="{DynamicResource B.Raised}"
-                        BorderBrush="{DynamicResource B.Border}" BorderThickness="1" IsHitTestVisible="False" Opacity="0.92">
-                    <TextBlock Style="{StaticResource T.Faint}"
-                               Text="Drag cards to arrange · drag the ● handle onto another card to connect · double-click empty space for a note · drag the background to pan" />
-                </Border>
-                <ContentControl Style="{StaticResource EmptyState}" Tag="&#xE8A9;" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
-                                Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}">
-                    <StackPanel>
-                        <TextBlock Text="An empty board" Style="{StaticResource T.H3}" HorizontalAlignment="Center" />
-                        <TextBlock Style="{StaticResource T.Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,16"
-                                   Text="Entries of this project appear here as cards. Connect them to map relationships, or think out loud with sticky notes." />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button Style="{StaticResource Btn.Primary}" Content="New entry" Command="{Binding NewEntryCommand}" />
-                            <Button Content="Add a sticky note" Margin="8,0,0,0" Command="{Binding AddNoteCommand}" CommandParameter="{x:Null}" />
-                        </StackPanel>
+                <ToggleButton Style="{StaticResource Toggle.Ghost}" IsChecked="{Binding IsTrayOpen}" ToolTip="The tray: what is not on this board yet. Drag things out of it; drag cards back in.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8A0;" Margin="0,0,6,0" />
+                        <TextBlock Text="Tray" />
                     </StackPanel>
-                </ContentControl>
-            </Grid>
-        </Border>
+                </ToggleButton>
+            </WrapPanel>
+        </i:ToolbarPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- canvas -->
+            <Border BorderBrush="{DynamicResource B.Border}" BorderThickness="0,1,0,0" ClipToBounds="True">
+                <Grid>
+                    <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <Grid x:Name="Surface" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" HorizontalAlignment="Left" VerticalAlignment="Top" AllowDrop="True">
+                            <Grid.LayoutTransform>
+                                <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+                            </Grid.LayoutTransform>
+                            <Grid.Background>
+                                <DrawingBrush TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute" Viewbox="0,0,24,24" ViewboxUnits="Absolute">
+                                    <DrawingBrush.Drawing>
+                                        <DrawingGroup>
+                                            <GeometryDrawing Brush="{DynamicResource B.Bg}">
+                                                <GeometryDrawing.Geometry>
+                                                    <RectangleGeometry Rect="0,0,24,24" />
+                                                </GeometryDrawing.Geometry>
+                                            </GeometryDrawing>
+                                            <GeometryDrawing Brush="{DynamicResource B.BorderStrong}">
+                                                <GeometryDrawing.Geometry>
+                                                    <EllipseGeometry Center="12,12" RadiusX="1" RadiusY="1" />
+                                                </GeometryDrawing.Geometry>
+                                            </GeometryDrawing>
+                                        </DrawingGroup>
+                                    </DrawingBrush.Drawing>
+                                </DrawingBrush>
+                            </Grid.Background>
+
+                            <!-- edges -->
+                            <ItemsControl ItemsSource="{Binding Edges}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BoardEdge}">
+                                        <Canvas x:Name="root" i:MenuBehavior.Source="{Binding}">
+                                            <!-- wide invisible hit line -->
+                                            <Line X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="Transparent" StrokeThickness="12" Cursor="Hand" />
+                                            <Line x:Name="line" X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="{DynamicResource B.Accent}"
+                                                  StrokeThickness="1.8" IsHitTestVisible="False" Opacity="0.85" />
+                                            <Polygon x:Name="arrow" Points="{Binding ArrowPoints}" Fill="{DynamicResource B.Accent}" IsHitTestVisible="False" Opacity="0.85" />
+                                            <Canvas Canvas.Left="{Binding LabelX}" Canvas.Top="{Binding LabelY}">
+                                                <Border x:Name="label" Tag="edgelabel" Canvas.Top="-11" Background="{DynamicResource B.Raised}"
+                                                        Canvas.Left="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource Mul}, ConverterParameter=-0.5}"
+                                                        BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="9" Padding="7,1,7,2"
+                                                        Visibility="{Binding HasLabel, Converter={StaticResource BoolVis}}" Cursor="Hand" ToolTip="Double-click to edit">
+                                                    <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource B.TextMuted}" />
+                                                </Border>
+                                            </Canvas>
+                                        </Canvas>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsLink}" Value="True">
+                                                <Setter TargetName="line" Property="StrokeDashArray" Value="3 3" />
+                                                <Setter TargetName="line" Property="Stroke" Value="{DynamicResource B.TextFaint}" />
+                                                <Setter TargetName="line" Property="StrokeThickness" Value="1.3" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                                                <Setter TargetName="root" Property="Opacity" Value="0.15" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Canvas IsHitTestVisible="False">
+                                <Line x:Name="TempLine" Stroke="{DynamicResource B.Accent}" StrokeThickness="2" StrokeDashArray="4 3" Visibility="Collapsed" />
+                            </Canvas>
+
+                            <!-- items -->
+                            <ItemsControl x:Name="ItemsLayer" ItemsSource="{Binding Items}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BoardItem}">
+                                        <Grid x:Name="root" i:MenuBehavior.Source="{Binding}" i:SizeObserver.Observe="True" i:SizeObserver.Height="{Binding Height, Mode=OneWayToSource}">
+                                            <ContentControl x:Name="body" Content="{Binding}" ContentTemplate="{StaticResource Board.Entry}" Focusable="False" IsTabStop="False" />
+                                            <!-- connect handle -->
+                                            <Border x:Name="handle" Tag="handle" Width="16" Height="16" CornerRadius="8" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                    Margin="0,0,-8,0" Background="{DynamicResource B.Accent}" BorderBrush="{DynamicResource B.Bg}" BorderThickness="2.5"
+                                                    Cursor="Cross" Visibility="Hidden" ToolTip="Drag onto another card to connect" />
+                                            <!-- resize grip -->
+                                            <Border x:Name="resize" Tag="resize" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1"
+                                                    Background="Transparent" Cursor="SizeNWSE" Visibility="Hidden" ToolTip="Drag to resize">
+                                                <Path Data="M 12,2 L 2,12 M 12,7 L 7,12" Stroke="{DynamicResource B.TextFaint}" StrokeThickness="1.4" />
+                                            </Border>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Type}" Value="note">
+                                                <Setter TargetName="body" Property="ContentTemplate" Value="{StaticResource Board.Note}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Type}" Value="card">
+                                                <Setter TargetName="body" Property="ContentTemplate" Value="{StaticResource Board.Card}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsImage}" Value="True">
+                                                <Setter TargetName="body" Property="ContentTemplate" Value="{StaticResource Board.Image}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsFile}" Value="True">
+                                                <Setter TargetName="body" Property="ContentTemplate" Value="{StaticResource Board.File}" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="root" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="handle" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsMouseOver, ElementName=root}" Value="True" />
+                                                    <Condition Binding="{Binding CanResize}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="resize" Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
+                                            <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                                                <Setter TargetName="root" Property="Opacity" Value="0.3" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- hints -->
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14" CornerRadius="8" Padding="10,5" Background="{DynamicResource B.Raised}"
+                            BorderBrush="{DynamicResource B.Border}" BorderThickness="1" IsHitTestVisible="False" Opacity="0.92">
+                        <TextBlock Style="{StaticResource T.Faint}"
+                                   Text="Drag to arrange · drag the ● handle onto another item to connect · double-click empty space to add · drag things in from the tray or the Scrambles · drag onto the tray to take off" />
+                    </Border>
+                    <ContentControl Style="{StaticResource EmptyState}" Tag="&#xE81E;" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
+                                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource T.H3}" HorizontalAlignment="Center" />
+                            <TextBlock Style="{StaticResource T.Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,16" Text="{Binding EmptyText}" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button Style="{StaticResource Btn.Primary}" Content="New entry" Command="{Binding NewEntryCommand}"
+                                        Visibility="{Binding IsStory, Converter={StaticResource BoolVisInv}}" />
+                                <Button Style="{StaticResource Btn.Primary}" Content="Add a card" Command="{Binding AddCardCommand}"
+                                        Visibility="{Binding IsStory, Converter={StaticResource BoolVis}}" />
+                                <Button Content="Add a sticky note" Margin="8,0,0,0" Command="{Binding AddNoteCommand}" CommandParameter="{x:Null}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ContentControl>
+                </Grid>
+            </Border>
+
+            <!-- tray: what is not on the board (yet) -->
+            <Border x:Name="Tray" Grid.Column="1" Width="276" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1,1,0,0"
+                    Visibility="{Binding IsTrayOpen, Converter={StaticResource BoolVis}}">
+                <Grid>
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="14,10,8,4">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8A0;" Foreground="{DynamicResource B.Accent}" Margin="0,0,8,0" />
+                                <TextBlock Text="Tray" FontWeight="SemiBold" />
+                                <TextBlock Text=" · not on this board" Style="{StaticResource T.Faint}" FontSize="11.5" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8BB;" HorizontalAlignment="Right" Command="{Binding ToggleTrayCommand}" ToolTip="Hide the tray" />
+                        </Grid>
+                        <Border DockPanel.Dock="Top" Style="{StaticResource Segment.Host}" Margin="12,4,12,8" Padding="2">
+                            <UniformGrid Rows="1">
+                                <RadioButton Style="{StaticResource TrayTab}" IsChecked="{Binding TrayTab, Converter={StaticResource Eq}, ConverterParameter=entries}">
+                                    <TextBlock>
+                                        <Run Text="Entries" /><Run Text="{Binding TrayEntryCount, Mode=OneWay, StringFormat=' {0}'}" Foreground="{DynamicResource B.TextFaint}" />
+                                    </TextBlock>
+                                </RadioButton>
+                                <RadioButton Style="{StaticResource TrayTab}" IsChecked="{Binding TrayTab, Converter={StaticResource Eq}, ConverterParameter=files}">
+                                    <TextBlock>
+                                        <Run Text="Files" /><Run Text="{Binding TrayFileCount, Mode=OneWay, StringFormat=' {0}'}" Foreground="{DynamicResource B.TextFaint}" />
+                                    </TextBlock>
+                                </RadioButton>
+                                <RadioButton Style="{StaticResource TrayTab}" IsChecked="{Binding TrayTab, Converter={StaticResource Eq}, ConverterParameter=cards}">
+                                    <TextBlock>
+                                        <Run Text="Cards" /><Run Text="{Binding TrayCardCount, Mode=OneWay, StringFormat=' {0}'}" Foreground="{DynamicResource B.TextFaint}" />
+                                    </TextBlock>
+                                </RadioButton>
+                            </UniformGrid>
+                        </Border>
+                        <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Width="Auto" Margin="12,0,12,8" Text="{Binding TrayFilter, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource T.Faint}" FontSize="11" TextWrapping="Wrap" Margin="14,6,14,10"
+                                   Text="Drag onto the board, or double-click to drop it in sight." />
+                        <Grid>
+                            <ScrollViewer Style="{StaticResource PageScroll}" Padding="10,0,10,4">
+                                <StackPanel>
+                                    <!-- entries -->
+                                    <ItemsControl ItemsSource="{Binding TrayEntries}" i:DragReorder.DragOut="True"
+                                                  Visibility="{Binding TrayTab, Converter={StaticResource EqVis}, ConverterParameter=entries}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:EntryCard}">
+                                                <Button Style="{StaticResource Btn.Row}" HorizontalContentAlignment="Stretch" Padding="6,5" Margin="0,0,0,2" Cursor="SizeAll"
+                                                        i:InputBehavior.DoubleClickCommand="{Binding DataContext.PullOutCommand, ElementName=Self}"
+                                                        ToolTip="{Binding Snippet}" ToolTipService.InitialShowDelay="1000">
+                                                    <DockPanel>
+                                                        <Grid DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,9,0">
+                                                            <Border CornerRadius="7" Background="{DynamicResource B.Control}">
+                                                                <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="{Binding Kind, Converter={StaticResource KindGlyph}}"
+                                                                           Foreground="{Binding Kind, Converter={StaticResource KindBrush}}" />
+                                                            </Border>
+                                                            <Grid i:Clip.CornerRadius="7" Visibility="{Binding HasCover, Converter={StaticResource BoolVis}}">
+                                                                <Image Stretch="UniformToFill" i:Img.Size="96" i:Img.Path="{Binding CoverPath}" />
+                                                            </Grid>
+                                                        </Grid>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding KindName}" FontSize="10.5" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <!-- pictures & files -->
+                                    <ItemsControl ItemsSource="{Binding TrayFiles}" i:DragReorder.DragOut="True"
+                                                  Visibility="{Binding TrayTab, Converter={StaticResource EqVis}, ConverterParameter=files}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:AssetItem}">
+                                                <Button Style="{StaticResource Btn.Card}" Width="80" Height="80" Margin="0,0,4,4" Cursor="SizeAll" Padding="0"
+                                                        i:InputBehavior.DoubleClickCommand="{Binding DataContext.PullOutCommand, ElementName=Self}"
+                                                        ToolTip="{Binding Display}" ToolTipService.InitialShowDelay="700">
+                                                    <Grid i:Clip.CornerRadius="9" Background="{DynamicResource B.Placeholder}">
+                                                        <StackPanel x:Name="icon" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="20" Text="{Binding Glyph}" Foreground="{DynamicResource B.TextMuted}" />
+                                                            <TextBlock Text="{Binding Extension}" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource B.TextFaint}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                                        </StackPanel>
+                                                        <Image x:Name="img" Stretch="UniformToFill" i:Img.Size="160" i:Img.Path="{Binding Path}" />
+                                                    </Grid>
+                                                </Button>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsImage}" Value="False">
+                                                        <Setter TargetName="icon" Property="Visibility" Value="Visible" />
+                                                        <Setter TargetName="img" Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <!-- story cards -->
+                                    <ItemsControl ItemsSource="{Binding TrayCards}" i:DragReorder.DragOut="True"
+                                                  Visibility="{Binding TrayTab, Converter={StaticResource EqVis}, ConverterParameter=cards}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:StoryCardItem}">
+                                                <Button Style="{StaticResource Btn.Card}" HorizontalContentAlignment="Stretch" Padding="0" Margin="0,0,0,6" Cursor="SizeAll"
+                                                        i:InputBehavior.DoubleClickCommand="{Binding DataContext.PullOutCommand, ElementName=Self}"
+                                                        ToolTip="{Binding Text}" ToolTipService.InitialShowDelay="1000">
+                                                    <Grid>
+                                                        <Border Width="3" HorizontalAlignment="Left" CornerRadius="10,0,0,10" Background="{Binding Color, Converter={StaticResource HexBrush}}" />
+                                                        <StackPanel Margin="12,7,10,8">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Style="{StaticResource T.Icon}" FontSize="10" Text="{Binding Glyph}" Foreground="{Binding Color, Converter={StaticResource HexBrush}}" Margin="0,0,6,0" />
+                                                                <TextBlock Text="{Binding KindName}" FontSize="10.5" Foreground="{Binding Color, Converter={StaticResource HexBrush}}" />
+                                                                <TextBlock Text="{Binding LaneTitle, StringFormat=' · {0}'}" Style="{StaticResource T.Faint}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding DisplayTitle}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Style="{StaticResource T.Muted}" FontSize="12" TextWrapping="Wrap" Margin="4,6,4,0" Text="{Binding TrayEmptyText}"
+                                               Visibility="{Binding IsTrayEmpty, Converter={StaticResource BoolVis}}" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- letting go of a board item here takes it off -->
+                    <Border IsHitTestVisible="False" Visibility="{Binding IsTrayDropTarget, Converter={StaticResource BoolVis}}">
+                        <Grid>
+                            <Border Background="{DynamicResource B.Overlay}" Opacity="0.55" />
+                            <Rectangle Margin="8" RadiusX="12" RadiusY="12" StrokeThickness="2" StrokeDashArray="6 5" Stroke="{DynamicResource B.Accent}"
+                                       Fill="{DynamicResource B.AccentSofter}" />
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="24" Text="&#xE8A0;" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Let go to take it off the board" Style="{StaticResource T.H3}" Margin="0,10,0,0" HorizontalAlignment="Center"
+                                           TextWrapping="Wrap" TextAlignment="Center" />
+                                <TextBlock Text="It stays in the project — only this board changes." Style="{StaticResource T.Muted}" Margin="0,6,0,0"
+                                           HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

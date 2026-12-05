@@ -22,7 +22,7 @@
                 <Style TargetType="Grid">
                     <Setter Property="Height" Value="132" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Tab}" Value="board">
+                        <DataTrigger Binding="{Binding IsCompactHeader}" Value="True">
                             <Setter Property="Height" Value="78" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -65,7 +65,7 @@
                              FontFamily="{DynamicResource F.Display}" Margin="-5,0,0,0" i:InputBehavior.CommitOnEnter="True" i:Hint.Text="Project name"
                              HorizontalAlignment="Left" MinWidth="200" />
                     <TextBox Style="{StaticResource TextBox.Inline}" Text="{Binding Description, UpdateSourceTrigger=LostFocus}" FontSize="13.5"
-                             Visibility="{Binding Tab, Converter={StaticResource EqVisInv}, ConverterParameter=board}"
+                             Visibility="{Binding IsCompactHeader, Converter={StaticResource BoolVisInv}}"
                              Foreground="{DynamicResource B.TextMuted}" Margin="-5,1,0,0" i:InputBehavior.CommitOnEnter="True"
                              i:Hint.Text="Add a one-line pitch: genre, tone, the hook…" HorizontalAlignment="Left" MinWidth="320" MaxWidth="760" />
                 </StackPanel>
@@ -277,5 +277,6 @@
         <!-- ============================================================ files / board -->
         <ContentControl Grid.Row="2" Content="{Binding Files}" Focusable="False" IsTabStop="False" Visibility="{Binding IsFiles, Converter={StaticResource BoolVis}}" />
         <ContentControl Grid.Row="2" Content="{Binding Board}" Focusable="False" IsTabStop="False" Visibility="{Binding IsBoard, Converter={StaticResource BoolVis}}" />
+        <ContentControl Grid.Row="2" Content="{Binding Story}" Focusable="False" IsTabStop="False" Visibility="{Binding IsStory, Converter={StaticResource BoolVis}}" />
     </Grid>
 </UserControl>

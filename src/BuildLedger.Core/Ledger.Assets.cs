@@ -84,6 +84,35 @@ public sealed partial class Ledger
         return a == null || a.IsDiscarded ? null : AssetPath(a);
     }
 
+    /// <summary>
+    /// Every active file of a project — the files of its entries and the project files — with full paths,
+    /// newest first. Used by the board tray.
+    /// </summary>
+    public IReadOnlyList<(Asset Asset, string Path)> GetProjectFiles(string projectId)
+    {
+        List<Asset> assets;
+        using (var c = Open())
+            assets = c.Query<Asset>($"""
+                SELECT a.* FROM assets a LEFT JOIN entries e ON e.id = a.entry_id
+                WHERE a.discarded_at IS NULL
+                  AND ((a.entry_id IS NULL AND a.project_id=@projectId) OR (e.project_id=@projectId AND {ActiveEntries}))
+                ORDER BY a.created_at DESC
+                """, new { projectId }).ToList();
+        var entries = GetEntries(assets.Where(a => a.EntryId != null).Select(a => a.EntryId!)).ToDictionary(e => e.Id);
+        var project = GetProject(projectId);
+        var projectDir = project != null ? ProjectDir(project) : null;
+        var result = new List<(Asset, string)>();
+        foreach (var a in assets)
+        {
+            if (a.EntryId != null)
+            {
+                if (entries.TryGetValue(a.EntryId, out var e)) result.Add((a, Path.Combine(EntryDir(e), Vault.Native(a.FileRel))));
+            }
+            else if (projectDir != null) result.Add((a, Path.Combine(projectDir, Vault.Native(a.FileRel))));
+        }
+        return result;
+    }
+
     /// <summary>Most recently imported images (with their full paths) across all active entries.</summary>
     public IReadOnlyList<(Asset Asset, string Path)> GetRecentImages(int count, string? projectId = null)
     {
@@ -197,7 +226,8 @@ public sealed partial class Ledger
         var assetKind = AssetKinds.FromPath(fileNameOverride ?? sourcePath);
         var coll = string.IsNullOrWhiteSpace(collection) ? AssetKinds.DefaultCollection(owner.Entry?.Kind, assetKind) : collection.Trim();
         var baseRel = owner.Entry == null ? Vault.ProjectFiles : "";
-        var relDir = relDirOverride ?? Vault.JoinRel(baseRel, Vault.SafeName(coll));
+        // Collections are folder paths and may be nested ("Scenes/Tavern fight").
+        var relDir = relDirOverride ?? Vault.JoinRel(baseRel, Vault.SafeFolderPath(coll));
         var targetDir = Path.Combine(ownerDir, Vault.Native(relDir));
         Directory.CreateDirectory(targetDir);
 
@@ -237,12 +267,12 @@ public sealed partial class Ledger
             FileRel = Vault.JoinRel(relDir, fileName),
             OriginalName = Path.GetFileName(fileNameOverride ?? sourcePath),
             Kind = assetKind,
-            Collection = coll,
             SizeBytes = new FileInfo(dest).Length,
             ParentAssetId = parentAssetId,
             CreatedAt = now,
             UpdatedAt = now,
         };
+        a.Collection = a.Folder.Length > 0 ? a.Folder : "Unsorted";
         if (assetKind == AssetKinds.Image) ProbeDimensions(a, dest);
 
         using var c = Open();
@@ -393,20 +423,27 @@ public sealed partial class Ledger
 
     public void MoveAssetToCollection(Asset a, string collection)
     {
-        if (a.IsDiscarded || string.IsNullOrWhiteSpace(collection)) return;
-        collection = collection.Trim();
+        if (string.IsNullOrWhiteSpace(collection)) return;
+        MoveAssetToFolder(a, collection);
+    }
+
+    /// <summary>Moves a file into a folder of its owner ("" = the top level; nested paths are fine).</summary>
+    public void MoveAssetToFolder(Asset a, string? folder)
+    {
+        if (a.IsDiscarded) return;
+        var target = Vault.SafeFolderPath(folder);
+        if (string.Equals(a.Folder, target, StringComparison.Ordinal)) return;
         var ownerDir = AssetOwnerDir(a);
         var path = AssetPath(a, ownerDir);
         var baseRel = a.EntryId == null ? Vault.ProjectFiles : "";
-        var folder = Vault.SafeName(collection);
-        var targetDir = Path.Combine(ownerDir, Vault.Native(Vault.JoinRel(baseRel, folder)));
+        var targetDir = Path.Combine(ownerDir, Vault.Native(Vault.JoinRel(baseRel, target)));
+        Directory.CreateDirectory(targetDir);
         var fileName = Vault.UniqueFileName(targetDir, Path.GetFileName(path), allowSameAs: path);
-        var oldDir = Path.GetDirectoryName(path)!;
         Vault.MoveFile(path, Path.Combine(targetDir, fileName));
-        a.FileRel = Vault.JoinRel(baseRel, folder, fileName);
-        a.Collection = collection;
+        // Folders stay even when they become empty: they are the user's structure.
+        a.FileRel = Vault.JoinRel(baseRel, target, fileName);
+        a.Collection = target.Length > 0 ? target : "Unsorted";
         UpdateAssetRow(a);
-        if (!Vault.PathsEqual(oldDir, ownerDir)) Vault.TryDeleteEmptyDirectory(oldDir);
         TouchOwnerMirror(a);
         Raise(ChangeKind.Assets, a.EntryId ?? a.ProjectId);
     }
@@ -418,14 +455,17 @@ public sealed partial class Ledger
         var oldOwner = OwnerOf(a);
         var path = AssetPath(a);
         var targetOwner = AssetOwner.Of(target);
-        var targetDir = Path.Combine(EntryDir(target), Vault.Native(Vault.SafeName(a.Collection.Length > 0 ? a.Collection : "Files")));
+        // The file keeps its folder ("Scenes/Tavern") inside the new entry.
+        var folder = a.Folder.Length > 0 ? a.Folder : "Files";
+        var targetDir = Path.Combine(EntryDir(target), Vault.Native(folder));
         Directory.CreateDirectory(targetDir);
         var fileName = Vault.UniqueFileName(targetDir, Path.GetFileName(path));
         Vault.MoveFile(path, Path.Combine(targetDir, fileName));
 
         a.EntryId = target.Id;
         a.ProjectId = null;
-        a.FileRel = Vault.JoinRel(Vault.SafeName(a.Collection.Length > 0 ? a.Collection : "Files"), fileName);
+        a.FileRel = Vault.JoinRel(folder, fileName);
+        a.Collection = folder;
         using (var c = Open()) a.SortOrder = NextAssetSortOrder(c, targetOwner);
         UpdateAssetRow(a);
 
@@ -478,7 +518,7 @@ public sealed partial class Ledger
                 FileRel = Vault.ToRel(ownerDir, full),
                 OriginalName = fi.Name,
                 Kind = AssetKinds.FromPath(full),
-                Collection = segments.Length > 1 ? segments[0] : "Unsorted",
+                Collection = segments.Length > 1 ? string.Join('/', segments[..^1]) : "Unsorted",
                 SizeBytes = fi.Length,
                 SortOrder = order++,
                 CreatedAt = now,

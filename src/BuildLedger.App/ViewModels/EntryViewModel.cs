@@ -44,6 +44,8 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
     {
         Entry = e;
         Gallery = new GalleryViewModel(AssetOwner.Of(e));
+        Storyboard = new StoryboardViewModel(e);
+        Storyboard.Reload();
         MdContext = new MarkdownContext
         {
             LinkExists = t => Ledger.ResolveLink(t, Entry.ProjectId) != null,
@@ -60,6 +62,15 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         LoadEditable();
         LoadMeta();
         LoadRelations();
+        Storyboard.UseAspect(AspectField?.Value);
+        Storyboard.AspectPicked += shape =>
+        {
+            if (AspectField is { } f) f.Value = shape;
+        };
+        Storyboard.PanelsChanged += () =>
+        {
+            if (Tabs.Count > 0) UpdateTabCounts();
+        };
         foreach (var t in BuildTabs()) Tabs.Add(t);
         this.tab = Tabs.Any(t => t.Id == tab) ? tab! : Tabs[0].Id;
         UpdateTabCounts();
@@ -68,6 +79,14 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
 
     public Entry Entry { get; private set; }
     public Project? Project { get; private set; }
+    public StoryboardViewModel Storyboard { get; }
+    /// <summary>"Start a storyboard" was picked on an entry whose kind does not show one by default.</summary>
+    bool _storyboardShown;
+    public const string StoryboardTabId = "storyboard";
+    static OptionItem StoryboardTab => new(StoryboardTabId, "Storyboard", "\uE8B2");
+    public bool IsStoryboardTab => Tab == StoryboardTabId;
+    /// <summary>Storyboards have an "Aspect ratio" field: the panels take their shape from it.</summary>
+    FieldItem? AspectField => Fields.FirstOrDefault(f => string.Equals(f.Label.Trim(), "Aspect ratio", StringComparison.OrdinalIgnoreCase));
     public KindInfo Kind => EntryKinds.Get(Entry.Kind);
     public bool IsPrompt => Entry.IsPrompt;
     public bool IsCharacter => Entry.Kind == EntryKinds.Character;
@@ -120,6 +139,36 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
     [RelayCommand] void SetTab(string id) { if (Tabs.Any(t => t.Id == id)) Tab = id; }
     [ObservableProperty] string notesMode = "write";
     [ObservableProperty] bool showSidePanel;
+    /// <summary>The page is too narrow for the side panel next to the content: it then floats over it, only when asked for.</summary>
+    [ObservableProperty] bool isNarrow;
+    [ObservableProperty] bool isFloatingPanelOpen;
+    public bool IsSidePanelShown => IsNarrow ? IsFloatingPanelOpen : ShowSidePanel;
+
+    /// <summary>The header's panel toggle: the docked panel normally, the floating one on a narrow page.</summary>
+    public bool SidePanelToggle
+    {
+        get => IsSidePanelShown;
+        set
+        {
+            if (IsNarrow) IsFloatingPanelOpen = value;
+            else ShowSidePanel = value;
+        }
+    }
+
+    void NotifySidePanel()
+    {
+        OnPropertyChanged(nameof(IsSidePanelShown));
+        OnPropertyChanged(nameof(SidePanelToggle));
+    }
+
+    partial void OnIsNarrowChanged(bool value)
+    {
+        IsFloatingPanelOpen = false;
+        NotifySidePanel();
+    }
+
+    partial void OnIsFloatingPanelOpenChanged(bool value) => NotifySidePanel();
+    [RelayCommand] void CloseFloatingPanel() => IsFloatingPanelOpen = false;
     [ObservableProperty] string saveState = "Saved";
     [ObservableProperty] string newTag = "";
     public IReadOnlyList<OptionItem> StatusOptions { get; } = KindOptions.StatusList();
@@ -142,9 +191,12 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             yield break;
         }
         if (Entry.Kind == EntryKinds.Note) yield return new OptionItem("notes", "Notes", "");
+        if (Entry.Kind == EntryKinds.Storyboard) yield return StoryboardTab;
         yield return new OptionItem("bio", Entry.Kind == EntryKinds.Character ? "Bio" : "Details", "");
+        if (Entry.Kind == EntryKinds.Narrative) yield return StoryboardTab;
         if (Entry.Kind != EntryKinds.Note) yield return new OptionItem("notes", "Notes", "");
         yield return new OptionItem("gallery", "Gallery", "");
+        if (Entry.Kind is not (EntryKinds.Storyboard or EntryKinds.Narrative) && (_storyboardShown || Storyboard.Panels.Count > 0)) yield return StoryboardTab;
         yield return new OptionItem("prompts", "AI prompts", "");
         yield return new OptionItem("history", "History", "");
     }
@@ -156,6 +208,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             t.Count = t.Id switch
             {
                 "gallery" => Gallery.TotalCount,
+                StoryboardTabId => Storyboard.Panels.Count,
                 "prompts" => ChildPrompts.Count,
                 "bio" => Fields.Count(f => !string.IsNullOrWhiteSpace(f.Value)),
                 _ => 0,
@@ -166,6 +219,14 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
     partial void OnTabChanged(string value)
     {
         if (value == "history") LoadRevisions();
+        if (value == StoryboardTabId)
+        {
+            Storyboard.UseAspect(AspectField?.Value);
+            Storyboard.Reload();
+        }
+        else Storyboard.Flush();
+        OnPropertyChanged(nameof(IsStoryboardTab));
+        OnPropertyChanged(nameof(DropHint));
         Main.RouteChanged();
     }
 
@@ -288,6 +349,8 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         LoadMeta();
         LoadRelations();
         Gallery.Reload();
+        Storyboard.UseAspect(AspectField?.Value);
+        Storyboard.Reload(fresh);
         if (kindChanged)
         {
             Tabs.Clear();
@@ -300,7 +363,9 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         if (Tab == "history") LoadRevisions();
     }
 
-    protected override bool Affects(LedgerChange c) => c.Kind is not (ChangeKind.Templates or ChangeKind.Board);
+    // Panels save themselves (the storyboard reloads after its own changes); boards, the story outline and the Scrambles are not shown here.
+    protected override bool Affects(LedgerChange c) =>
+        c.Kind is not (ChangeKind.Templates or ChangeKind.Board or ChangeKind.Panels or ChangeKind.Story or ChangeKind.Scraps);
 
     // ---- editing & autosave ------------------------------------------------------------
 
@@ -341,6 +406,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
     {
         Settings.EntrySidePanel = value;
         AppServices.SaveSettings();
+        NotifySidePanel();
     }
 
     partial void OnTitleTextChanged(string value)
@@ -355,6 +421,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         Save();
         var fresh = Ledger.GetEntry(Entry.Id);
         if (fresh == null) return;
+        var oldTitle = fresh.Title;
         try
         {
             var result = Ledger.RenameEntry(fresh, title);
@@ -363,9 +430,10 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             Title = Entry.Title;
             LoadMeta();
             if (result.LinksUpdated > 0)
-                Toasts.Success(result.LinksUpdated == 1 ? "Renamed — updated links in 1 entry" : $"Renamed — updated links in {result.LinksUpdated} entries");
+                Toasts.Success(result.LinksUpdated == 1 ? "Renamed — updated 1 [[link]]" : $"Renamed — updated [[links]] in {result.LinksUpdated} places");
             if (result.FolderRenameFailed)
                 Toasts.Warn("Renamed, but the folder could not be renamed (a file inside may be open).");
+            if (Settings.ReviewRenameReferences) _ = ReviewRenameReferencesAsync(oldTitle, Entry.Title);
         }
         catch (Exception ex)
         {
@@ -377,10 +445,45 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         }
     }
 
+    /// <summary>
+    /// Plain-text mentions of the old name (the full name in a bio field, "Portrait of Kael Varn…" in a prompt,
+    /// child entries named after it, captions, file names…) are offered for renaming too.
+    /// </summary>
+    async Task ReviewRenameReferencesAsync(string oldTitle, string newTitle)
+    {
+        IReadOnlyList<RenameHit> hits;
+        try { hits = Ledger.FindRenameReferences(Entry, oldTitle, newTitle); }
+        catch (Exception ex)
+        {
+            Log.Warn($"Looking for mentions of {oldTitle} failed: {ex.Message}");
+            return;
+        }
+        if (hits.Count == 0) return;
+        var dlg = new RenameReferencesDialog(oldTitle, newTitle, hits);
+        if (!await Dialogs.ShowAsync(dlg)) return;
+        var selected = dlg.Selected;
+        if (selected.Count == 0) return;
+        Flush();
+        RenameApplyResult? result = null;
+        if (!AppServices.Try(() => result = Ledger.ApplyRenameReferences(selected), "Could not rename the mentions") || result == null) return;
+        // This entry's own fields may have changed underneath the editor: load them again.
+        if (Ledger.GetEntry(Entry.Id) is { } reloaded)
+        {
+            Entry = reloaded;
+            LoadEditable();
+            LoadMeta();
+            LoadRelations();
+            UpdateTabCounts();
+        }
+        if (result.Failed > 0) Toasts.Warn($"Renamed {result.Changed}; {result.Failed} could not be changed (a file may be open).");
+        else Toasts.Success(result.Changed == 1 ? "Renamed 1 more mention" : $"Renamed {result.Changed} more mentions");
+    }
+
     public override void Flush()
     {
         _saveTimer.Stop();
         Save();
+        Storyboard.Flush();
     }
 
     protected override void OnDeactivated() => Flush();
@@ -767,7 +870,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
 
     [RelayCommand] void SetRating(string n) => Rating = int.TryParse(n, out var r) ? (Rating == r ? 0 : r) : 0;
     [RelayCommand] void TogglePin() => IsPinned = !IsPinned;
-    [RelayCommand] void ToggleSidePanel() => ShowSidePanel = !ShowSidePanel;
+    [RelayCommand] void ToggleSidePanel() => SidePanelToggle = !SidePanelToggle;
     [RelayCommand] void SetNotesMode(string mode) => NotesMode = mode;
     [RelayCommand] async Task Move() { Flush(); await EntryActions.MoveAsync(Entry); }
     [RelayCommand] void Discard() { Flush(); EntryActions.Discard(Entry); }
@@ -782,6 +885,8 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         yield return MenuEntry.Item("Copy [[link]]", "", CopyLink);
         yield return MenuEntry.Item("Duplicate", "", Duplicate);
         yield return MenuEntry.Async("Move to…", "", Move);
+        if (!IsPrompt && Tabs.All(x => x.Id != StoryboardTabId))
+            yield return MenuEntry.Item("Start a storyboard", "\uE8B2", StartStoryboard);
         yield return MenuEntry.Sub("Stamp", "", StampMenu());
         yield return MenuEntry.Separator;
         yield return MenuEntry.Item("Open folder", "", OpenFolder);
@@ -795,10 +900,20 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         yield return MenuEntry.Item("Discard", "", Discard, danger: true);
     }
 
+    void StartStoryboard()
+    {
+        _storyboardShown = true;
+        var keep = Tab;
+        Tabs.Clear();
+        foreach (var t in BuildTabs()) Tabs.Add(t);
+        UpdateTabCounts();
+        Tab = Tabs.Any(x => x.Id == StoryboardTabId) ? StoryboardTabId : keep;
+    }
+
     string? ResolveImage(string target)
     {
         var name = target.Replace('\\', '/').Trim();
-        foreach (var a in Gallery.Items)
+        foreach (var a in Gallery.AllItems)
             if (string.Equals(a.Asset.FileName, Path.GetFileName(name), StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(a.Asset.FileRel, name, StringComparison.OrdinalIgnoreCase))
                 return a.Path;
@@ -813,10 +928,27 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
 
     // ---- drop -------------------------------------------------------------------------------------------
 
-    public override string? DropHint => $"Drop files to add them to “{TextUtil.Truncate(Entry.Title, 40)}”";
+    public override string? DropHint => IsStoryboardTab
+        ? "Drop pictures to add them as panels"
+        : $"Drop files to add them to “{TextUtil.Truncate(Entry.Title, 40)}”";
 
     public override async Task AcceptFilesAsync(IReadOnlyList<string> paths)
     {
+        if (IsStoryboardTab)
+        {
+            var pictures = paths.Where(AssetKinds.IsImagePath).ToList();
+            var others = paths.Where(p => !AssetKinds.IsImagePath(p)).ToList();
+            if (pictures.Count > 0) await Storyboard.AcceptFilesAsync(pictures);
+            if (others.Count > 0)
+            {
+                var added = await Main.ImportAsync(AssetOwner.Of(Entry), others, quiet: true);
+                if (added.Count > 0)
+                    Toasts.Show(added.Count == 1 ? $"“{added[0].FileName}” is not a picture: added it to the gallery" : $"{added.Count} files are not pictures: added them to the gallery",
+                        ToastKind.Info, "Show", () => Tab = "gallery");
+            }
+            UpdateTabCounts();
+            return;
+        }
         var collection = Tab == "gallery" ? Gallery.TargetCollection : null;
         await Main.ImportAsync(AssetOwner.Of(Entry), paths, collection);
         if (Tab != "gallery" && Tab != "notes") Tab = "gallery";

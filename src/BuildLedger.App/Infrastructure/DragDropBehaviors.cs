@@ -43,6 +43,16 @@ public static class DragReorder
     public static bool GetHorizontal(DependencyObject d) => (bool)d.GetValue(HorizontalProperty);
     public static void SetHorizontal(DependencyObject d, bool v) => d.SetValue(HorizontalProperty, v);
 
+    /// <summary>
+    /// Also take items dragged from other lists (e.g. cards moving between lanes) when the command's
+    /// CanExecute accepts the <see cref="ReorderArgs"/>. Without a target item (empty space) they fall through
+    /// to outer drop targets.
+    /// </summary>
+    public static readonly DependencyProperty AcceptForeignProperty =
+        DependencyProperty.RegisterAttached("AcceptForeign", typeof(bool), typeof(DragReorder), new PropertyMetadata(false));
+    public static bool GetAcceptForeign(DependencyObject d) => (bool)d.GetValue(AcceptForeignProperty);
+    public static void SetAcceptForeign(DependencyObject d, bool v) => d.SetValue(AcceptForeignProperty, v);
+
     public static readonly DependencyProperty IsEnabledProperty =
         DependencyProperty.RegisterAttached("IsEnabled", typeof(bool), typeof(DragReorder), new PropertyMetadata(true));
     public static bool GetIsEnabled(DependencyObject d) => (bool)d.GetValue(IsEnabledProperty);
@@ -157,16 +167,29 @@ public static class DragReorder
         var st = (State)ic.GetValue(StateProperty);
         if (!e.Data.GetDataPresent(Format) || GetCommand(ic) == null || !GetIsEnabled(ic)) return;
         var dragged = e.Data.GetData(Format);
+        bool horizontal = GetHorizontal(ic);
         if (!ic.Items.Contains(dragged))
         {
-            ClearAdorner(st);
-            return; // foreign item: let other targets handle it
+            // Foreign item: accepted only when asked to and when it lands on an item the command takes.
+            var over = GetAcceptForeign(ic) && dragged != null ? ContainerAt(ic, e.OriginalSource as DependencyObject) : null;
+            var overItem = over == null ? null : ic.ItemContainerGenerator.ItemFromContainer(over);
+            if (over == null || overItem == null || overItem == DependencyProperty.UnsetValue)
+            {
+                ClearAdorner(st);
+                return; // let other targets handle it
+            }
+            var op = e.GetPosition(over);
+            bool overAfter = horizontal ? op.X > over.ActualWidth / 2 : op.Y > over.ActualHeight / 2;
+            if (!GetCommand(ic)!.CanExecute(new ReorderArgs(dragged!, overItem, overAfter)))
+            {
+                ClearAdorner(st);
+                return;
+            }
         }
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
         var target = ContainerAt(ic, e.OriginalSource as DependencyObject);
         if (target == null) { ClearAdorner(st); return; }
-        bool horizontal = GetHorizontal(ic);
         var p = e.GetPosition(target);
         bool after = horizontal ? p.X > target.ActualWidth / 2 : p.Y > target.ActualHeight / 2;
         if (st.Adorner?.AdornedElement != target)
@@ -188,7 +211,7 @@ public static class DragReorder
         if (!e.Data.GetDataPresent(Format)) return;
         var cmd = GetCommand(ic);
         var dragged = e.Data.GetData(Format);
-        if (cmd == null || dragged == null || !ic.Items.Contains(dragged)) return;
+        if (cmd == null || dragged == null || (!ic.Items.Contains(dragged) && !GetAcceptForeign(ic))) return;
         var target = ContainerAt(ic, e.OriginalSource as DependencyObject);
         if (target == null) return;
         var targetItem = ic.ItemContainerGenerator.ItemFromContainer(target);
@@ -196,8 +219,18 @@ public static class DragReorder
         var p = e.GetPosition(target);
         bool after = GetHorizontal(ic) ? p.X > target.ActualWidth / 2 : p.Y > target.ActualHeight / 2;
         var args = new ReorderArgs(dragged, targetItem, after);
-        if (cmd.CanExecute(args)) cmd.Execute(args);
-        e.Handled = true;
+        if (cmd.CanExecute(args))
+        {
+            cmd.Execute(args);
+            e.Handled = true;
+        }
+        else if (ic.Items.Contains(dragged)) e.Handled = true;
+    }
+
+    /// <summary>Hides the insertion line, for a nested drop target that takes the drag itself.</summary>
+    public static void ClearIndicator(ItemsControl ic)
+    {
+        if (ic.GetValue(StateProperty) is State st) ClearAdorner(st);
     }
 
     static void ClearAdorner(State st)

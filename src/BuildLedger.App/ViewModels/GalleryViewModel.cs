@@ -29,8 +29,11 @@ public sealed partial class AssetItem : ObservableObject, IDragPayload, IMenuPro
     public string Extension => System.IO.Path.GetExtension(Asset.FileName).TrimStart('.').ToUpperInvariant();
     public string Caption => Asset.Caption;
     public string Collection => Asset.Collection;
+    /// <summary>The folder the file sits in, for display ("Scenes / Tavern", or "Top level").</summary>
+    public string FolderText => Asset.Folder.Length > 0 ? Asset.Folder.Replace("/", " / ") : "Top level";
     public string SizeText => BytesConverter.Format(Asset.SizeBytes);
     public string Dimensions => Asset.Width > 0 ? $"{Asset.Width} × {Asset.Height}" : "";
+    public string Details => Dimensions.Length > 0 ? $"{Dimensions} · {SizeText}" : $"{Extension} · {SizeText}";
     public bool Exists => File.Exists(Path);
     public IReadOnlyList<Stamp> Stamps { get; init; } = [];
     public IReadOnlyList<Tag> Tags { get; init; } = [];
@@ -43,11 +46,66 @@ public sealed partial class AssetItem : ObservableObject, IDragPayload, IMenuPro
     public IEnumerable<MenuEntry> BuildMenu() => Owner?.MenuFor(this) ?? [];
 }
 
-/// <summary>Files of an entry (gallery) or of a project (project files).</summary>
+/// <summary>A sub folder shown as a tile inside a folder: open it, drop files or folders on it.</summary>
+public sealed partial class FolderItem : ObservableObject, IMenuProvider, IDragPayload
+{
+    public FolderItem(GalleryViewModel owner, string path, int count, int subfolders, IReadOnlyList<string> thumbs)
+    {
+        Owner = owner;
+        Path = path;
+        Count = count;
+        Subfolders = subfolders;
+        Thumbs = thumbs;
+        AcceptCommand = new RelayCommand<object?>(item => owner.DropInto(path, item), item => owner.CanDropInto(path, item));
+    }
+
+    public GalleryViewModel Owner { get; }
+    public string Path { get; }
+    public string Name => Vault.LastSegment(Path);
+    public int Count { get; }
+    public int Subfolders { get; }
+    public IReadOnlyList<string> Thumbs { get; }
+    public bool HasThumbs => Thumbs.Count > 0;
+    /// <summary>The first picture inside, shown on the tile.</summary>
+    public string? Cover => Thumbs.Count > 0 ? Thumbs[0] : null;
+    public string Summary => GalleryViewModel.Describe(Count, Subfolders);
+    public IRelayCommand<object?> AcceptCommand { get; }
+
+    public string? DragFilePath => null;
+    public string? DragText => null;
+
+    public IEnumerable<MenuEntry> BuildMenu() => Owner.MenuFor(this);
+}
+
+/// <summary>A chip of the folder strip ("All", top-level folders, "Top level") or a crumb of the folder path.</summary>
+public sealed partial class FolderChip : ObservableObject
+{
+    public FolderChip(GalleryViewModel owner, string? path, string label, int count, string? glyph = null)
+    {
+        Path = path;
+        Label = label;
+        Count = count;
+        Glyph = glyph;
+        AcceptCommand = new RelayCommand<object?>(item => owner.DropInto(path!, item), item => path != null && owner.CanDropInto(path, item));
+    }
+
+    /// <summary>The folder ("" = top level); null for "All files".</summary>
+    public string? Path { get; }
+    /// <summary>For the chip strip's SelectedValuePath.</summary>
+    public string Id => Path ?? "*";
+    public string Label { get; }
+    public int Count { get; }
+    public string? Glyph { get; }
+    public string? Color => null;
+    [ObservableProperty] bool isSelected;
+    public IRelayCommand<object?> AcceptCommand { get; }
+}
+
+/// <summary>Files of an entry (gallery) or of a project (project files), in real, nestable folders.</summary>
 public sealed partial class GalleryViewModel : ObservableObject
 {
     static Ledger Ledger => AppServices.Ledger;
-    const string AllCollections = "";
+    const string TopLevelLabel = "Top level";
 
     public GalleryViewModel(AssetOwner owner)
     {
@@ -57,38 +115,64 @@ public sealed partial class GalleryViewModel : ObservableObject
     }
 
     public AssetOwner Owner { get; private set; }
+    /// <summary>The files shown: the current folder's (or all of them).</summary>
     public ObservableCollection<AssetItem> Items { get; } = [];
-    public ObservableCollection<OptionItem> Collections { get; } = [];
-    [ObservableProperty] OptionItem? selectedCollection;
+    /// <summary>Sub folders of the current folder.</summary>
+    public ObservableCollection<FolderItem> Folders { get; } = [];
+    /// <summary>"All" + the top-level folders (+ "Top level" when loose files exist).</summary>
+    public ObservableCollection<FolderChip> Chips { get; } = [];
+    /// <summary>The path to the current folder: All files › Scenes › Tavern.</summary>
+    public ObservableCollection<FolderChip> Crumbs { get; } = [];
+    [ObservableProperty] FolderChip? selectedChip;
     [ObservableProperty] double thumbSize;
     [ObservableProperty] int totalCount;
     [ObservableProperty] bool isEmpty = true;
+    [ObservableProperty] bool isFolderEmpty;
+    [ObservableProperty] bool noMatches;
     [ObservableProperty] string filter = "";
+    /// <summary>The folder being looked at ("" = the top level); null shows every file.</summary>
+    [ObservableProperty] string? currentFolder;
+    [ObservableProperty] string folderSummary = "";
     readonly List<AssetItem> _all = [];
+    IReadOnlyList<FolderInfo> _folders = [];
 
+    public IReadOnlyList<AssetItem> AllItems => _all;
+    public bool IsAll => CurrentFolder == null;
+    public bool IsInFolder => CurrentFolder != null;
+    public bool CanEditFolder => !string.IsNullOrEmpty(CurrentFolder);
+    public string CurrentFolderName => CurrentFolder switch { null => "All files", "" => TopLevelLabel, var f => Vault.LastSegment(f) };
+    public string EmptyTitle => CurrentFolder == null ? "No files yet" : $"“{CurrentFolderName}” is empty";
     public bool ShowCaptions => AppServices.Settings.ShowCaptions;
     public string OwnerDir => Ledger.OwnerDir(Owner);
     public string DropHelp => Owner.Entry != null
-        ? "Images from Explorer or straight from your browser, paste with Ctrl+V, or click to pick files. They're copied into this entry's folder and sorted into collections."
+        ? "Images from Explorer or straight from your browser, paste with Ctrl+V, or click to pick files. They're copied into this entry's folder. Make folders (“Scenes/Tavern”) to keep them sorted."
         : "Drop moodboards, documents, audio or 3D files that belong to the whole project. They're copied into the project's “_Project Files” folder, sorted by type.";
 
-    /// <summary>Collection new imports go to: the selected one, or the default per file kind.</summary>
-    public string? TargetCollection => string.IsNullOrEmpty(SelectedCollection?.Id) ? null : SelectedCollection.Id;
+    /// <summary>Folder new imports go to: the folder being looked at, or the default per file kind.</summary>
+    public string? TargetCollection => string.IsNullOrEmpty(CurrentFolder) ? null : CurrentFolder;
 
-    public IReadOnlyList<string> DefaultCollections =>
-        Owner.Entry != null ? EntryKinds.Get(Owner.Entry.Kind).Collections : ["Images", "Docs", "Audio", "Video", "Models"];
+    partial void OnThumbSizeChanged(double value) => AppServices.Settings.GalleryThumbSize = value;
 
-    partial void OnThumbSizeChanged(double value)
+    bool _syncingChip;
+
+    partial void OnSelectedChipChanged(FolderChip? value)
     {
-        AppServices.Settings.GalleryThumbSize = value;
+        if (_syncingChip || value == null) return;
+        CurrentFolder = value.Path;
     }
 
-    bool _rebuildingCollections;
-
-    partial void OnSelectedCollectionChanged(OptionItem? value)
+    partial void OnCurrentFolderChanged(string? value)
     {
-        if (!_rebuildingCollections) ApplyFilter();
+        OnPropertyChanged(nameof(IsAll));
+        OnPropertyChanged(nameof(IsInFolder));
+        OnPropertyChanged(nameof(CanEditFolder));
+        OnPropertyChanged(nameof(CurrentFolderName));
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(TargetCollection));
+        SyncChip();
+        ApplyFilter();
     }
+
     partial void OnFilterChanged(string value) => ApplyFilter();
 
     public void Reload()
@@ -114,47 +198,115 @@ public sealed partial class GalleryViewModel : ObservableObject
             });
         }
         TotalCount = _all.Count;
+        _folders = Ledger.GetFolders(Owner, assets);
 
-        var selected = SelectedCollection?.Id ?? AllCollections;
-        _rebuildingCollections = true;
-        Collections.Clear();
-        Collections.Add(new OptionItem(AllCollections, "All", "", null, _all.Count));
-        var names = DefaultCollections.Concat(_all.Select(a => a.Collection)).Where(c => !string.IsNullOrEmpty(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in names) Collections.Add(new OptionItem(c, c, "", null, _all.Count(a => string.Equals(a.Collection, c, StringComparison.OrdinalIgnoreCase))));
-        var loose = _all.Count(a => string.IsNullOrEmpty(a.Collection));
-        if (loose > 0) Collections.Add(new OptionItem("\u0000", "Unsorted", "", null, loose));
-        SelectedCollection = Collections.FirstOrDefault(c => c.Id == selected) ?? Collections[0];
-        _rebuildingCollections = false;
-        ApplyFilter();
+        // A folder that went away (renamed, moved or deleted elsewhere): show the nearest one left.
+        var current = CurrentFolder;
+        while (!string.IsNullOrEmpty(current) && !_folders.Any(f => string.Equals(f.Path, current, StringComparison.OrdinalIgnoreCase)))
+            current = Ledger.ParentFolder(current);
+        if (current == "" && !_all.Any(a => a.Asset.Folder.Length == 0)) current = null;
+        if (current != null && current.Length > 0)
+            current = _folders.First(f => string.Equals(f.Path, current, StringComparison.OrdinalIgnoreCase)).Path;
+
+        _syncingChip = true;
+        Chips.Clear();
+        Chips.Add(new FolderChip(this, null, "All", _all.Count));
+        foreach (var f in _folders.Where(f => f.Depth == 0))
+            Chips.Add(new FolderChip(this, f.Path, f.Name, Ledger.CountInFolder(assets, f.Path)));
+        var loose = _all.Count(a => a.Asset.Folder.Length == 0);
+        if (loose > 0) Chips.Add(new FolderChip(this, "", TopLevelLabel, loose));
+        _syncingChip = false;
+
+        if (!string.Equals(current, CurrentFolder, StringComparison.Ordinal)) CurrentFolder = current; // applies the filter
+        else
+        {
+            SyncChip();
+            ApplyFilter();
+        }
+    }
+
+    void SyncChip()
+    {
+        var top = CurrentFolder switch { null => null, "" => "", var f => f.Split('/')[0] };
+        var chip = Chips.FirstOrDefault(c => string.Equals(c.Path, top, StringComparison.OrdinalIgnoreCase)) ?? Chips.FirstOrDefault();
+        _syncingChip = true;
+        foreach (var c in Chips) c.IsSelected = c == chip;
+        SelectedChip = chip;
+        _syncingChip = false;
+    }
+
+    public static string Describe(int files, int folders)
+    {
+        if (files == 0 && folders == 0) return "Empty";
+        var parts = new List<string>();
+        if (files > 0) parts.Add(files == 1 ? "1 file" : $"{files} files");
+        if (folders > 0) parts.Add(folders == 1 ? "1 folder" : $"{folders} folders");
+        return string.Join(" · ", parts);
     }
 
     void ApplyFilter()
     {
+        var folder = CurrentFolder;
+        var search = Filter.Trim();
         IEnumerable<AssetItem> q = _all;
-        var c = SelectedCollection?.Id;
-        if (c == "\u0000") q = q.Where(a => string.IsNullOrEmpty(a.Collection));
-        else if (!string.IsNullOrEmpty(c)) q = q.Where(a => string.Equals(a.Collection, c, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(Filter))
+        if (folder != null)
         {
-            var f = Filter.Trim();
-            q = q.Where(a => a.FileName.Contains(f, StringComparison.CurrentCultureIgnoreCase)
-                             || a.Caption.Contains(f, StringComparison.CurrentCultureIgnoreCase)
-                             || a.Tags.Any(t => t.Name.Contains(f.TrimStart('#'), StringComparison.CurrentCultureIgnoreCase)));
+            // Searching looks inside the sub folders too.
+            q = search.Length > 0 && folder.Length > 0
+                ? q.Where(a => Vault.IsInFolder(a.Asset.Folder, folder))
+                : q.Where(a => string.Equals(a.Asset.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        }
+        if (search.Length > 0)
+        {
+            q = q.Where(a => a.FileName.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                             || a.Caption.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                             || a.Asset.Folder.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                             || a.Tags.Any(t => t.Name.Contains(search.TrimStart('#'), StringComparison.CurrentCultureIgnoreCase)));
         }
         Items.Clear();
         foreach (var a in q) Items.Add(a);
-        IsEmpty = _all.Count == 0;
+
+        Folders.Clear();
+        if (folder != null && search.Length == 0)
+        {
+            var assets = _all.Select(a => a.Asset).ToList();
+            foreach (var f in ChildFolders(folder))
+            {
+                var thumbs = _all.Where(a => a.IsImage && Vault.IsInFolder(a.Asset.Folder, f.Path)).Take(3).Select(a => a.Path).ToList();
+                Folders.Add(new FolderItem(this, f.Path, Ledger.CountInFolder(assets, f.Path), ChildFolders(f.Path).Count(), thumbs));
+            }
+        }
+
+        Crumbs.Clear();
+        if (folder != null)
+        {
+            Crumbs.Add(new FolderChip(this, null, "All files", 0, ""));
+            if (folder.Length == 0) Crumbs.Add(new FolderChip(this, "", TopLevelLabel, 0));
+            else
+            {
+                var segments = folder.Split('/');
+                for (int i = 0; i < segments.Length; i++)
+                    Crumbs.Add(new FolderChip(this, string.Join('/', segments[..(i + 1)]), segments[i], 0));
+            }
+        }
+
+        IsEmpty = _all.Count == 0 && !_folders.Any(f => f.Exists && !Ledger.DefaultFolders(Owner).Contains(f.Path, StringComparer.OrdinalIgnoreCase));
+        IsFolderEmpty = search.Length == 0 && Items.Count == 0 && Folders.Count == 0;
+        NoMatches = search.Length > 0 && Items.Count == 0;
+        FolderSummary = folder == null ? "" : Describe(Items.Count, Folders.Count);
     }
 
-    // ---- commands ----------------------------------------------------------------
+    IEnumerable<FolderInfo> ChildFolders(string folder) =>
+        _folders.Where(f => string.Equals(Ledger.ParentFolder(f.Path), folder, StringComparison.OrdinalIgnoreCase) && f.Path.Length > 0);
+
+    // ---- import --------------------------------------------------------------------------
 
     [RelayCommand]
     async Task Import()
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Add files",
+            Title = CurrentFolder is { Length: > 0 } f ? $"Add files to “{Vault.LastSegment(f)}”" : "Add files",
             Multiselect = true,
             Filter = "All files|*.*|Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.psd;*.kra;*.svg|Documents|*.pdf;*.txt;*.md;*.docx;*.rtf",
         };
@@ -169,6 +321,15 @@ public sealed partial class GalleryViewModel : ObservableObject
         await AppServices.Main.ImportAsync(Owner, files, TargetCollection);
     }
 
+    /// <summary>Files from Explorer dropped on a folder tile or crumb go straight into that folder.</summary>
+    public async Task ImportIntoAsync(string folder, IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return;
+        await AppServices.Main.ImportAsync(Owner, paths, folder.Length > 0 ? folder : null);
+    }
+
+    // ---- files ---------------------------------------------------------------------------
+
     [RelayCommand]
     void Open(AssetItem? item)
     {
@@ -180,7 +341,18 @@ public sealed partial class GalleryViewModel : ObservableObject
     [RelayCommand] void OpenExternal(AssetItem item) => Shell.Open(item.Path);
     [RelayCommand] void Reveal(AssetItem item) => Shell.Reveal(item.Path);
     [RelayCommand] void Edit(AssetItem item) => AppServices.Main.OpenEditor(item.Asset);
-    [RelayCommand] void OpenFolder() => Shell.Reveal(Ledger.OwnerDir(Owner));
+
+    /// <summary>Opens the folder being looked at (or the files' root) in Explorer, creating it if needed.</summary>
+    [RelayCommand]
+    void OpenFolder() => RevealFolder(CurrentFolder ?? "");
+
+    void RevealFolder(string folder)
+    {
+        var dir = folder.Length == 0 && Owner.Entry == null ? Ledger.FilesRoot(Owner) : Ledger.FolderPath(Owner, folder);
+        try { Directory.CreateDirectory(dir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        Shell.Reveal(dir);
+    }
 
     [RelayCommand]
     void SetCover(AssetItem item)
@@ -217,18 +389,16 @@ public sealed partial class GalleryViewModel : ObservableObject
         AppServices.Try(() => Ledger.SaveAsset(a), "Could not save the caption");
     }
 
-    [RelayCommand]
-    void MoveToCollection(object? args)
+    void MoveToFolder(AssetItem item, string folder)
     {
-        if (args is not object[] { Length: 2 } pair || pair[0] is not AssetItem item || pair[1] is not string collection) return;
-        AppServices.Try(() => Ledger.MoveAssetToCollection(Ledger.GetAsset(item.Id) ?? item.Asset, collection), "Could not move the file");
+        if (AppServices.Try(() => Ledger.MoveAssetToFolder(Ledger.GetAsset(item.Id) ?? item.Asset, folder), "Could not move the file"))
+            AppServices.Toasts.Success($"Moved {item.FileName} to {(folder.Length == 0 ? "the top level" : $"“{Vault.LastSegment(folder)}”")}");
     }
 
-    async Task NewCollectionFor(AssetItem item)
+    async Task NewFolderFor(AssetItem item)
     {
-        var name = await AppServices.Dialogs.PromptAsync("New collection", "Collection (folder) name", "", "e.g. Turnarounds");
-        if (name == null) return;
-        AppServices.Try(() => Ledger.MoveAssetToCollection(Ledger.GetAsset(item.Id) ?? item.Asset, Vault.SafeName(name)), "Could not move the file");
+        var path = await AskNewFolder(CurrentFolder ?? "");
+        if (path != null) MoveToFolder(item, path);
     }
 
     async Task MoveToEntry(AssetItem item)
@@ -251,7 +421,7 @@ public sealed partial class GalleryViewModel : ObservableObject
     [RelayCommand]
     async Task RenameAllWithPattern()
     {
-        var pattern = await AppServices.Dialogs.PromptAsync("Rename all files",
+        var pattern = await AppServices.Dialogs.PromptAsync(IsAll ? "Rename all files" : $"Rename the files in “{CurrentFolderName}”",
             "Pattern — tokens: {entry} {project} {original} {date} {n:00} {collection}", "{entry}_{n:00}");
         if (pattern == null) return;
         int n = 1;
@@ -284,16 +454,166 @@ public sealed partial class GalleryViewModel : ObservableObject
         AppServices.Try(() => Ledger.ReorderAssets(list.Select(a => a.Id).Concat(hidden).ToList()), "Could not reorder");
     }
 
+    // ---- folders -------------------------------------------------------------------------
+
+    [RelayCommand] void OpenSubfolder(FolderItem? f) { if (f != null) { Filter = ""; CurrentFolder = f.Path; } }
+    [RelayCommand] void GoToCrumb(FolderChip? c) { if (c != null) CurrentFolder = c.Path; }
+
+    [RelayCommand]
+    void GoUp()
+    {
+        if (CurrentFolder == null) return;
+        CurrentFolder = CurrentFolder.Length == 0 ? null : CurrentFolder.Contains('/') ? Ledger.ParentFolder(CurrentFolder) : null;
+    }
+
+    /// <summary>Asks for a folder name ("Tavern", or "Scenes/Tavern" for several levels) and creates it.</summary>
+    async Task<string?> AskNewFolder(string parent)
+    {
+        var where = parent.Length == 0 ? "" : $" in “{Vault.LastSegment(parent)}”";
+        var name = await AppServices.Dialogs.PromptAsync($"New folder{where}", "Name — use / to make folders inside folders", "",
+            Owner.Entry?.Kind == EntryKinds.Character ? "e.g. Scenes/Tavern" : "e.g. Concepts/Round 2", "Create",
+            validator: s => string.IsNullOrWhiteSpace(s.Replace("/", "")) ? "Give the folder a name." : null);
+        if (name == null) return null;
+        string? path = null;
+        return AppServices.Try(() => path = Ledger.CreateFolder(Owner, parent, name), "Could not create the folder") ? path : null;
+    }
+
+    [RelayCommand]
+    async Task NewFolder()
+    {
+        var path = await AskNewFolder(CurrentFolder ?? "");
+        if (path == null) return;
+        Reload();
+        CurrentFolder = path;
+    }
+
+    async Task NewSubfolder(string parent)
+    {
+        var path = await AskNewFolder(parent);
+        if (path == null) return;
+        Reload();
+        CurrentFolder = path;
+    }
+
+    async Task RenameFolder(string folder)
+    {
+        var name = await AppServices.Dialogs.PromptAsync("Rename folder", "Folder name", Vault.LastSegment(folder), null, "Rename",
+            validator: s => string.IsNullOrWhiteSpace(s) ? "Give the folder a name." : s.Contains('/') ? "Use “Move to” to put it inside another folder." : null);
+        if (name == null || name == Vault.LastSegment(folder)) return;
+        string? newPath = null;
+        if (!AppServices.Try(() => newPath = Ledger.RenameFolder(Owner, folder, name), "Could not rename the folder (a file inside may be open)") || newPath == null) return;
+        FollowMovedFolder(folder, newPath);
+    }
+
+    void MoveFolder(string folder, string newParent)
+    {
+        string? newPath = null;
+        try { newPath = Ledger.MoveFolder(Owner, folder, newParent); }
+        catch (InvalidOperationException ex) { AppServices.Toasts.Warn(ex.Message); return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppServices.Toasts.Error($"Could not move the folder: {ex.Message}");
+            return;
+        }
+        FollowMovedFolder(folder, newPath);
+        AppServices.Toasts.Success($"Moved “{Vault.LastSegment(folder)}” to {(newParent.Length == 0 ? "the top level" : $"“{Vault.LastSegment(newParent)}”")}");
+    }
+
+    /// <summary>Keeps looking at the same folder after it (or one of its parents) moved.</summary>
+    void FollowMovedFolder(string oldPath, string newPath)
+    {
+        if (CurrentFolder is { Length: > 0 } cur && Vault.IsInFolder(cur, oldPath))
+        {
+            Reload();
+            CurrentFolder = newPath + cur[oldPath.Length..];
+        }
+        else Reload();
+    }
+
+    async Task DeleteFolder(string folder)
+    {
+        var ids = _all.Where(a => Vault.IsInFolder(a.Asset.Folder, folder)).Select(a => a.Id).ToList();
+        var message = ids.Count == 0
+            ? $"The folder “{Vault.LastSegment(folder)}” is empty and will be removed."
+            : $"“{Vault.LastSegment(folder)}” and everything in it goes away. Its {(ids.Count == 1 ? "file goes" : $"{ids.Count} files go")} to Discards, where you can restore them.";
+        if (!await AppServices.Dialogs.ConfirmAsync("Delete folder?", message, "Delete folder", danger: true)) return;
+        int discarded = 0;
+        if (!AppServices.Try(() => discarded = Ledger.DeleteFolder(Owner, folder), "Could not delete the folder")) return;
+        if (CurrentFolder is { Length: > 0 } cur && Vault.IsInFolder(cur, folder)) CurrentFolder = Ledger.ParentFolder(folder) is { Length: > 0 } p ? p : null;
+        var owner = Owner;
+        AppServices.Toasts.Undoable(discarded == 0 ? $"Deleted “{Vault.LastSegment(folder)}”" : $"Deleted “{Vault.LastSegment(folder)}” — {discarded} file(s) in Discards", () =>
+        {
+            try { Directory.CreateDirectory(Ledger.FolderPath(owner, folder)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            foreach (var id in ids) AppServices.Try(() => Ledger.RestoreAsset(id), "Could not restore a file");
+            Reload();
+        });
+    }
+
+    public bool CanDropInto(string folder, object? item) => item switch
+    {
+        AssetItem a => a.Owner == this && !string.Equals(a.Asset.Folder, folder, StringComparison.OrdinalIgnoreCase),
+        FolderItem f => f.Owner == this && !Vault.IsInFolder(folder, f.Path) && !string.Equals(Ledger.ParentFolder(f.Path), folder, StringComparison.OrdinalIgnoreCase),
+        ScrapItem => true,
+        _ => false,
+    };
+
+    /// <summary>Something dropped on a folder (tile, chip or crumb): files and folders move in, scraps are copied in.</summary>
+    public void DropInto(string folder, object? item)
+    {
+        switch (item)
+        {
+            case AssetItem a when CanDropInto(folder, a):
+                MoveToFolder(a, folder);
+                break;
+            case FolderItem f when CanDropInto(folder, f):
+                MoveFolder(f.Path, folder);
+                break;
+            case ScrapItem s:
+                _ = s.Owner.PullIntoAsync(s, Owner, folder.Length > 0 ? folder : null, move: false);
+                break;
+        }
+    }
+
+    /// <summary>Every folder as "Scenes / Tavern", for move menus (optionally leaving out one folder and what's inside it).</summary>
+    IEnumerable<FolderInfo> MoveTargets(string? except = null) =>
+        _folders.Where(f => except == null || !Vault.IsInFolder(f.Path, except));
+
+    static string Indented(FolderInfo f) => new string(' ', f.Depth * 4) + f.Name;
+
+    // ---- menus ---------------------------------------------------------------------------
+
     public IMenuProvider MoreMenuSource => new LazyMenu(MoreMenu);
+    public IMenuProvider FolderMenuSource => new LazyMenu(() => CurrentFolder is { Length: > 0 } f ? FolderMenu(f, isCurrent: true) : []);
 
     IEnumerable<MenuEntry> MoreMenu()
     {
         yield return MenuEntry.Async("Import files…", "", Import);
         yield return MenuEntry.Async("Paste from clipboard", "", Paste, "Ctrl+V");
+        yield return MenuEntry.Async(IsInFolder && CurrentFolder!.Length > 0 ? $"New folder in “{CurrentFolderName}”…" : "New folder…", "", NewFolder);
         yield return MenuEntry.Separator;
-        yield return MenuEntry.Async("Rename all with pattern…", "", RenameAllWithPattern);
+        yield return MenuEntry.Async(IsAll ? "Rename all with pattern…" : "Rename these with pattern…", "", RenameAllWithPattern);
         yield return MenuEntry.Item("Rescan folder", "", Rescan);
-        yield return MenuEntry.Item("Open folder", "", OpenFolder);
+        yield return MenuEntry.Item("Open in Explorer", "", () => RevealFolder(CurrentFolder ?? ""));
+    }
+
+    public IEnumerable<MenuEntry> MenuFor(FolderItem f) => FolderMenu(f.Path, isCurrent: false);
+
+    IEnumerable<MenuEntry> FolderMenu(string folder, bool isCurrent)
+    {
+        if (!isCurrent) yield return MenuEntry.Item("Open", "", () => { Filter = ""; CurrentFolder = folder; });
+        yield return MenuEntry.Item("Open in Explorer", "", () => RevealFolder(folder));
+        yield return MenuEntry.Async("New folder inside…", "", () => NewSubfolder(folder));
+        yield return MenuEntry.Separator;
+        yield return MenuEntry.Async("Rename…", "", () => RenameFolder(folder), "F2");
+        var parent = Ledger.ParentFolder(folder);
+        var targets = MoveTargets(except: folder).Where(t => !string.Equals(t.Path, parent, StringComparison.OrdinalIgnoreCase)).ToList();
+        var moves = new List<MenuEntry>();
+        if (parent.Length > 0) moves.Add(MenuEntry.Item(TopLevelLabel, "", () => MoveFolder(folder, "")));
+        moves.AddRange(targets.Select(t => MenuEntry.Item(Indented(t), null, () => MoveFolder(folder, t.Path))));
+        if (moves.Count > 0) yield return MenuEntry.Sub("Move to", "", moves);
+        yield return MenuEntry.Separator;
+        yield return MenuEntry.Async("Delete folder…", "", () => DeleteFolder(folder), danger: true);
     }
 
     public IEnumerable<MenuEntry> MenuFor(AssetItem item)
@@ -302,6 +622,7 @@ public sealed partial class GalleryViewModel : ObservableObject
         yield return MenuEntry.Item("Open with default app", "", () => OpenExternal(item));
         if (AssetKinds.IsEditableImage(item.Path)) yield return MenuEntry.Item("Edit image (crop, adjust)…", "", () => Edit(item), "E");
         yield return MenuEntry.Item("Show in Explorer", "", () => Reveal(item));
+        if (IsAll && item.Asset.Folder.Length > 0) yield return MenuEntry.Item($"Go to “{Vault.LastSegment(item.Asset.Folder)}”", "", () => CurrentFolder = item.Asset.Folder);
         yield return MenuEntry.Separator;
         if (item.IsImage && !item.IsCover) yield return MenuEntry.Item(Owner.Entry != null ? "Set as cover" : "Set as project cover", "", () => SetCover(item));
         if (item.IsImage && Owner.Entry?.ProjectId is { } pid)
@@ -318,19 +639,25 @@ public sealed partial class GalleryViewModel : ObservableObject
         if (item.Stamps.Count > 0 || item.Tags.Count > 0)
         {
             yield return MenuEntry.Sub("Remove stamp / tag", "",
-                item.Stamps.Select(s => MenuEntry.Item(s.Text, "", () => AppServices.Try(() => Ledger.RemoveStamp(s.Id), "Could not remove")))
-                    .Concat(item.Tags.Select(t => MenuEntry.Item("#" + t.Name, "", () => AppServices.Try(() => Ledger.RemoveTag(item.Id, t.Id), "Could not remove")))));
+                item.Stamps.Select(s => MenuEntry.Item(s.Text, "", () => AppServices.Try(() => Ledger.RemoveStamp(s.Id), "Could not remove")))
+                    .Concat(item.Tags.Select(t => MenuEntry.Item("#" + t.Name, "", () => AppServices.Try(() => Ledger.RemoveTag(item.Id, t.Id), "Could not remove")))));
         }
         yield return MenuEntry.Separator;
         yield return MenuEntry.Async("Rename…", "", () => Rename(item), "F2");
         yield return MenuEntry.Async("Rename with pattern…", "", () => RenameWithPattern(item));
-        var collections = DefaultCollections.Concat(_all.Select(a => a.Collection)).Where(c => !string.IsNullOrEmpty(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Where(c => !string.Equals(c, item.Collection, StringComparison.OrdinalIgnoreCase)).ToList();
-        yield return MenuEntry.Sub("Move to collection", "", collections.Select(c => MenuEntry.Item(c, "",
-                () => AppServices.Try(() => Ledger.MoveAssetToCollection(Ledger.GetAsset(item.Id) ?? item.Asset, c), "Could not move the file")))
-            .Append(MenuEntry.Separator)
-            .Append(MenuEntry.Async("New collection…", "", () => NewCollectionFor(item))));
+        var moves = new List<MenuEntry>();
+        if (item.Asset.Folder.Length > 0) moves.Add(MenuEntry.Item(TopLevelLabel, "", () => MoveToFolder(item, "")));
+        moves.AddRange(MoveTargets().Where(f => !string.Equals(f.Path, item.Asset.Folder, StringComparison.OrdinalIgnoreCase))
+            .Select(f => MenuEntry.Item(Indented(f), null, () => MoveToFolder(item, f.Path))));
+        moves.Add(MenuEntry.Separator);
+        moves.Add(MenuEntry.Async("New folder…", "", () => NewFolderFor(item)));
+        yield return MenuEntry.Sub("Move to folder", "", moves);
         yield return MenuEntry.Async("Move to another entry…", "", () => MoveToEntry(item));
+        yield return MenuEntry.Item("Copy to the Scrambles", "", () =>
+        {
+            if (Ledger.GetAsset(item.Id) is { } a && AppServices.Try(() => Ledger.AssetToScrap(a), "Could not copy the file"))
+                AppServices.Toasts.Success($"Copied {item.FileName} to the Scrambles");
+        });
         yield return MenuEntry.Separator;
         if (item.IsImage) yield return MenuEntry.Item("Copy image", "", () => Shell.CopyImage(item.Path));
         yield return MenuEntry.Item("Copy file", "", () => Shell.CopyFiles([item.Path]));

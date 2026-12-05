@@ -24,6 +24,21 @@ public sealed class AppSettings
     public bool EntrySidePanel { get; set; } = true;
     public double GalleryThumbSize { get; set; } = 168;
     public bool ShowCaptions { get; set; } = true;
+    /// <summary>The Scrambles drawer on the right of the window.</summary>
+    public bool ScramblesOpen { get; set; }
+    /// <summary>The pull-out tray of a board (entries, images and cards to drag onto it).</summary>
+    public bool BoardTrayOpen { get; set; } = true;
+    /// <summary>The brainstorm panel of the Story tab.</summary>
+    public bool StoryBrainstormOpen { get; set; } = true;
+    /// <summary>"outline" or "flow": how the Story tab shows the outline.</summary>
+    public string StoryView { get; set; } = "outline";
+    /// <summary>Frame shape of storyboard panels ("16:9", "2.39:1", …).</summary>
+    public string StoryboardAspect { get; set; } = "16:9";
+    /// <summary>Width of a storyboard panel card in pixels.</summary>
+    public double StoryboardPanelWidth { get; set; } = 300;
+    public bool AnimaticCaptions { get; set; } = true;
+    /// <summary>After renaming an entry, offer to rename plain-text mentions too.</summary>
+    public bool ReviewRenameReferences { get; set; } = true;
 
     // Identity & formats (used by stamps and file naming)
     public string UserName { get; set; } = Environment.UserName;

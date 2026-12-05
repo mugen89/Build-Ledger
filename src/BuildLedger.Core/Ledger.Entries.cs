@@ -232,6 +232,8 @@ public sealed partial class Ledger
         if (linkSources != null)
         {
             updated = RewriteLinks(linkSources, e.Id, stored.Title, e.Title);
+            // Sticky notes, story cards and storyboard panels can hold [[links]] too.
+            updated += RewriteLinksOutsideEntries(e.ProjectId, stored.Title, e.Title);
             WriteProjectMirror(e.ProjectId != null ? GetProject(e.ProjectId) : null);
         }
         return new RenameResult(updated, renameFailed);
@@ -449,7 +451,7 @@ public sealed partial class Ledger
         {
             e.SortOrder = NextEntrySortOrder(c, null, e.ProjectId, e.Kind);
             if (oldProjectId != e.ProjectId)
-                c.Execute("DELETE FROM board_positions WHERE item_id=@Id", new { e.Id });
+                c.Execute("DELETE FROM board_items WHERE item_id=@Id", new { e.Id });
         }
         PersistEntry(e, null, touch: true);
         WriteProjectMirror(oldProjectId != null ? GetProject(oldProjectId) : null);

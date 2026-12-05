@@ -404,6 +404,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         new("Ctrl+N", "New entry"),
         new("Ctrl+Shift+N", "Quick note to Inbox"),
         new("Ctrl+Shift+P", "New project"),
+        new("Ctrl+Shift+S", "Show / hide the Scrambles (your scratch pile)"),
         new("Ctrl+V", "Paste images / files into the current entry"),
         new("Alt+← / Alt+→", "Back / forward"),
         new("Ctrl+\\", "Toggle the sidebar"),
