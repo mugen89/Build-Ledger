@@ -4,6 +4,8 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 - **Several notes per entry**: the Notes tab lists an entry's notes on the left. Click *New note*, give it a title if you like (Backstory, Voice, Design tasks…), and drag notes to reorder them. Point at a note to delete it; Undo (or Ctrl+Z) brings it back.
