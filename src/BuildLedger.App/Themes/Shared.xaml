@@ -618,8 +618,9 @@
 
     <!-- Dialog chrome: title, body (by type), error, buttons -->
     <DataTemplate x:Key="Tmpl.DialogChrome" DataType="{x:Type svc:DialogViewModel}">
+        <!-- In a short window the dialog reaches into the title-bar band: keep it clickable there. -->
         <Border Width="{Binding Width}" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
-                CornerRadius="14" Padding="22,20,22,18" MaxHeight="760">
+                CornerRadius="14" Padding="22,20,22,18" MaxHeight="760" WindowChrome.IsHitTestVisibleInChrome="True">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.5" Color="Black" />
             </Border.Effect>

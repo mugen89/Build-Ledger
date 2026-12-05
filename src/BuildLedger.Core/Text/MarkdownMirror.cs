@@ -89,7 +89,7 @@ public static class MarkdownMirror
             {
                 sb.AppendLine();
                 sb.AppendLine("## Notes");
-                sb.AppendLine(e.Body.TrimEnd());
+                sb.AppendLine(EntryNotes.ToMarkdown(e.Body, 3).TrimEnd());
             }
         }
 

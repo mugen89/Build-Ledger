@@ -34,21 +34,23 @@
             <ColumnDefinition Width="320" />
         </Grid.ColumnDefinitions>
 
-        <!-- top bar -->
+        <!-- top bar: it lies in the window's title-bar band, so each control opts in to clicks
+             (WindowChrome.IsHitTestVisibleInChrome); the empty space still drags the window -->
         <Grid Grid.ColumnSpan="2" Margin="12,0,150,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource Btn.Icon}" Content="&#xE72B;" Command="{Binding CloseCommand}" ToolTip="Back (Esc)" Foreground="#D8FFFFFF" />
+                <Button Style="{StaticResource Btn.Icon}" Content="&#xE72B;" Command="{Binding CloseCommand}" ToolTip="Back (Esc)" Foreground="#D8FFFFFF"
+                        WindowChrome.IsHitTestVisibleInChrome="True" />
                 <TextBlock Text="Edit image" Foreground="White" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" Margin="8,0,10,0" />
                 <TextBlock Text="{Binding FileName}" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360" />
                 <TextBlock Text="{Binding SizeText}" Foreground="#8CFFFFFF" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="{StaticResource F.Mono}" FontSize="12" />
                 <TextBlock Text="· edited" Foreground="{DynamicResource B.Warning}" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12"
                            Visibility="{Binding HasChanges, Converter={StaticResource BoolVis}}" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button Style="{StaticResource Btn.Icon}" Content="&#xE7A7;" Command="{Binding UndoCommand}" ToolTip="Undo (Ctrl+Z)" Foreground="#D8FFFFFF" Margin="0,0,8,0" />
                 <Button Style="{StaticResource Btn.Secondary}" Content="Replace original" Command="{Binding ReplaceCommand}" Margin="0,0,8,0"
                         ToolTip="Overwrite the file (the original goes to Discards)" />

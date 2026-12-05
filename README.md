@@ -25,7 +25,7 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
   - Move pictures between tabs and folders by dragging them onto a tab or folder.
   - Pick a cover image and add captions. The picture on top of an entry is one click (or a drop) away from being swapped.
 - **Folders** inside a gallery (for example *Scenes / Act I*): nest, rename and move them, and open any of them in Explorer.
-- **Notes** in Markdown with Write / Split / Preview modes and checklists.
+- **Notes** in Markdown with Write / Split / Preview modes and checklists. An entry holds as many notes as you like (backstory, voice, design tasks…), each with its own title; drag them into any order.
 - **History**: automatic snapshots that you can restore at any time.
 
 **Story and storyboards (for narrative games)**
@@ -224,10 +224,10 @@ new(2, "Entries get a mood", "ALTER TABLE entries ADD COLUMN mood TEXT NOT NULL 
 The app can render any page to a PNG without showing a window. This is useful for checking layouts:
 
 ```powershell
-BuildLedger.exe --root D:\tmp\bl --demo --page entry:@character:gallery --screenshot out.png [--theme paper] [--size 1440x900] [--overlay palette|newentry|lightbox|editor|confirm|toast|scrambles|rename|flow|storycard|ideas|tray-files|panel|animatic]
+BuildLedger.exe --root D:\tmp\bl --demo --page entry:@character:gallery --screenshot out.png [--theme paper] [--size 1440x900] [--overlay palette|newentry|lightbox|editor|confirm|toast|scrambles|rename|flow|storycard|ideas|tray-files|panel|animatic|notes-edit]
 ```
 
-WPF binding errors for that page are written to `out.png.bindings.txt`.
+WPF binding errors for that page are written to `out.png.bindings.txt`, and controls in the title-bar band that a click would not reach (Windows takes it for a drag of the window) to `out.png.caption.txt`. Both files are empty when all is well.
 
 ## Ideas for later
 

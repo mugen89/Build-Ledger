@@ -32,6 +32,35 @@ public sealed partial class VariableItem : ObservableObject
     partial void OnValueChanged(string value) => Changed?.Invoke();
 }
 
+/// <summary>One of an entry's notes. All of them are kept together in the entry's body (see <see cref="EntryNotes"/>).</summary>
+public sealed partial class NoteItem : ObservableObject
+{
+    [ObservableProperty] string title = "";
+    [ObservableProperty] string text = "";
+    public Action? Changed { get; set; }
+
+    public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
+    public string DisplayTitle => HasTitle ? TextUtil.CollapseWhitespace(Title) : "Untitled note";
+    /// <summary>The start of the text, for the list.</summary>
+    public string Snippet => EntryNotes.Preview(Text, 140);
+    public int WordCount => TextUtil.WordCount(Text);
+    public bool IsBlank => !HasTitle && string.IsNullOrWhiteSpace(Text);
+
+    partial void OnTitleChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasTitle));
+        OnPropertyChanged(nameof(DisplayTitle));
+        Changed?.Invoke();
+    }
+
+    partial void OnTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(Snippet));
+        OnPropertyChanged(nameof(WordCount));
+        Changed?.Invoke();
+    }
+}
+
 public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
 {
     readonly DispatcherTimer _saveTimer;
@@ -233,6 +262,13 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
     [ObservableProperty] int rating;
     [ObservableProperty] bool isPinned;
     public ObservableCollection<FieldItem> Fields { get; } = [];
+    /// <summary>The notes, each with an optional title (not for prompts: a prompt's body is its text).</summary>
+    public ObservableCollection<NoteItem> Notes { get; } = [];
+    [ObservableProperty] NoteItem? selectedNote;
+    /// <summary>A note was added: its title box takes the caret.</summary>
+    public event Action? NoteTitleFocusRequested;
+    /// <summary>Another note went into the editor (the text boxes forget the undo steps of the one before).</summary>
+    public event Action? NoteSwitched;
 
     // prompt
     [ObservableProperty] string negative = "";
@@ -425,6 +461,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             TitleText = Entry.Title;
             Summary = Entry.Summary;
             Body = Entry.Body;
+            LoadNotes();
             Status = Entry.Status;
             SelectedStatus = StatusOptions.FirstOrDefault(s => s.Id == Entry.Status) ?? StatusOptions[0];
             Rating = Entry.Rating;
@@ -512,7 +549,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             sb.AppendLine();
             foreach (var f in fields) sb.AppendLine($"- **{f.Label}:** {f.Value.Replace("\n", " ")}");
         }
-        if (!string.IsNullOrWhiteSpace(value.Body)) sb.AppendLine().AppendLine(value.Body);
+        if (!string.IsNullOrWhiteSpace(value.Body)) sb.AppendLine().AppendLine(EntryNotes.ToMarkdown(value.Body, 2));
         RevisionPreview = sb.ToString();
     }
 
@@ -768,6 +805,127 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         int to = Fields.IndexOf(target) + (args.After ? 1 : 0);
         Fields.Insert(Math.Clamp(to, 0, Fields.Count), moved);
         MarkDirty();
+    }
+
+    // ---- notes --------------------------------------------------------------------------------------------
+
+    /// <summary>The list changes underneath the selection (a note moved or put back): it must not fall back to another note.</summary>
+    bool _rearrangingNotes;
+    NoteItem? _lastNote;
+
+    NoteItem NewNote(string title = "", string text = "") => new() { Title = title, Text = text, Changed = SyncBody };
+
+    /// <summary>Splits the body into notes. There is always one, so an empty entry can be written in right away.</summary>
+    void LoadNotes()
+    {
+        if (IsPrompt)
+        {
+            Notes.Clear();
+            SelectedNote = null;
+            return;
+        }
+        // Unchanged (our own save coming back): keep the notes, the selection and the caret.
+        if (Notes.Count > 0 && EntryNotes.Serialize(CurrentNotes()) == EntryNotes.Serialize(EntryNotes.Parse(Body))) return;
+        int keep = SelectedNote is { } s ? Notes.IndexOf(s) : 0;
+        _rearrangingNotes = true;
+        try
+        {
+            Notes.Clear();
+            foreach (var n in EntryNotes.Parse(Body)) Notes.Add(NewNote(n.Title, n.Text));
+            if (Notes.Count == 0) Notes.Add(NewNote());
+        }
+        finally { _rearrangingNotes = false; }
+        SelectedNote = Notes[Math.Clamp(keep, 0, Notes.Count - 1)];
+    }
+
+    IEnumerable<EntryNotes.Note> CurrentNotes() => Notes.Select(n => new EntryNotes.Note(n.Title, n.Text));
+
+    /// <summary>A note changed: the body is rebuilt from all of them (and saved shortly).</summary>
+    void SyncBody()
+    {
+        if (_loading || IsPrompt) return;
+        Body = EntryNotes.Serialize(CurrentNotes());
+    }
+
+    partial void OnSelectedNoteChanged(NoteItem? value)
+    {
+        if (value != null)
+        {
+            _lastNote = value;
+            NoteSwitched?.Invoke();
+            return;
+        }
+        // A list never leaves the editor without a note (Ctrl+Click can clear a selection).
+        if (_rearrangingNotes || Notes.Count == 0) return;
+        Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+        {
+            if (SelectedNote == null && Notes.Count > 0)
+                SelectedNote = _lastNote != null && Notes.Contains(_lastNote) ? _lastNote : Notes[0];
+        }, DispatcherPriority.Input);
+    }
+
+    [RelayCommand]
+    void AddNote()
+    {
+        // A blank note is used rather than piling up empty ones.
+        var note = Notes.FirstOrDefault(n => n.IsBlank);
+        if (note == null)
+        {
+            note = NewNote();
+            Notes.Add(note);
+        }
+        SelectedNote = note;
+        NoteTitleFocusRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    void DeleteNote(NoteItem? note)
+    {
+        if (note == null) return;
+        int idx = Notes.IndexOf(note);
+        if (idx < 0) return;
+        bool wasSelected = SelectedNote == note;
+        _rearrangingNotes = true;
+        try
+        {
+            Notes.RemoveAt(idx);
+            if (Notes.Count == 0) Notes.Add(NewNote());
+        }
+        finally { _rearrangingNotes = false; }
+        if (wasSelected || SelectedNote == null) SelectedNote = Notes[Math.Min(idx, Notes.Count - 1)];
+        SyncBody();
+        if (note.IsBlank) return; // nothing worth putting back
+        Toasts.Deleted($"Deleted the note “{TextUtil.Truncate(note.DisplayTitle, 40)}”", () =>
+        {
+            if (!IsActive || IsPrompt || Notes.Contains(note)) return; // only while this entry is still open
+            _rearrangingNotes = true;
+            try
+            {
+                // The blank note that stood in for the last one goes again.
+                if (Notes.Count == 1 && Notes[0].IsBlank) Notes.Clear();
+                Notes.Insert(Math.Min(idx, Notes.Count), note);
+            }
+            finally { _rearrangingNotes = false; }
+            SelectedNote = note;
+            SyncBody();
+        });
+    }
+
+    [RelayCommand]
+    void ReorderNotes(ReorderArgs? args)
+    {
+        if (args?.Item is not NoteItem moved || args.Target is not NoteItem target || moved == target) return;
+        var selected = SelectedNote;
+        _rearrangingNotes = true;
+        try
+        {
+            Notes.Remove(moved);
+            int to = Notes.IndexOf(target) + (args.After ? 1 : 0);
+            Notes.Insert(Math.Clamp(to, 0, Notes.Count), moved);
+        }
+        finally { _rearrangingNotes = false; }
+        SelectedNote = selected ?? moved;
+        SyncBody();
     }
 
     public IReadOnlyList<string> FieldSuggestions => Entry.Kind switch

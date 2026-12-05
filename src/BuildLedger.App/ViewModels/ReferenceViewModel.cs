@@ -7,6 +7,7 @@ using BuildLedger.App.Infrastructure;
 using BuildLedger.App.Services;
 using BuildLedger.Core;
 using BuildLedger.Core.Models;
+using BuildLedger.Core.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -329,7 +330,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, IDisposable
         KindColor = kind.Color;
         Summary = e.Summary;
         Status = Statuses.Get(e.Status).Name;
-        Notes = e.Body;
+        // The notes as they read: each titled note under its heading.
+        Notes = EntryNotes.ToMarkdown(e.Body, 3);
         Fields.Clear();
         foreach (var f in Ledger.GetFields(e.Id).Where(f => !string.IsNullOrWhiteSpace(f.Value)))
             Fields.Add(new RefField(f.Label, f.Value.Trim()));

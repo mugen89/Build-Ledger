@@ -66,7 +66,8 @@ public sealed partial class Ledger
 
     string SnippetFor(Entry source, string key)
     {
-        foreach (var text in new[] { source.Body, source.Summary })
+        // The notes as they read: a link in a note's title shows in its heading, not in the marker line.
+        foreach (var text in new[] { EntryNotes.ToMarkdown(source.Body), source.Summary })
             foreach (var m in WikiLinks.Parse(text))
                 if (!m.IsEmbed && WikiLinks.Normalize(m.Target) == key)
                     return TextUtil.LineAround(text, m.Index);

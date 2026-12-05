@@ -4,6 +4,7 @@ using BuildLedger.App.Infrastructure;
 using BuildLedger.App.Services;
 using BuildLedger.Core;
 using BuildLedger.Core.Models;
+using BuildLedger.Core.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BuildLedger.App.ViewModels;
@@ -145,19 +146,7 @@ public sealed partial class EntryCard : ObservableObject, IMenuProvider, IDragPa
     public bool HasTags => Tags.Count > 0;
 
     /// <summary>Summary, or the first meaningful line of the notes.</summary>
-    public string Snippet
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(Entry.Summary)) return Entry.Summary;
-            foreach (var raw in (Entry.Body ?? "").Split('\n'))
-            {
-                var line = raw.Trim().TrimStart('#', '>', '-', '*', ' ').Trim();
-                if (line.Length > 0) return TextUtil.Truncate(line, 160);
-            }
-            return "";
-        }
-    }
+    public string Snippet => !string.IsNullOrWhiteSpace(Entry.Summary) ? Entry.Summary : EntryNotes.Preview(Entry.Body, 160, firstLineOnly: true);
 
     public static IReadOnlyList<EntryCard> Build(IEnumerable<Entry> entries, bool withProject = false, bool withStamps = false)
     {

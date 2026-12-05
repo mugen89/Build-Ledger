@@ -64,6 +64,14 @@ public static partial class MarkdownRenderer
 
             if (trimmed.Length == 0) { FlushParagraph(); i++; continue; }
 
+            // a comment line (a note's marker, the vault file's footer) is not shown, as in other Markdown viewers
+            if (trimmed.StartsWith("<!--", StringComparison.Ordinal) && trimmed.EndsWith("-->", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                i++;
+                continue;
+            }
+
             // fenced code
             if (trimmed.StartsWith("```"))
             {

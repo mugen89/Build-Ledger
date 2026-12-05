@@ -119,8 +119,15 @@ public sealed partial class Ledger
             string? snippet = null;
             if (!e.TitleKey.Contains(q, StringComparison.Ordinal))
             {
-                var idx = e.Body.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal);
-                if (idx >= 0) snippet = TextUtil.LineAround(e.Body, idx, 90);
+                // The notes as they read: a note's title rather than its marker line.
+                var notes = EntryNotes.ToMarkdown(e.Body);
+                var idx = notes.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal);
+                if (idx >= 0)
+                {
+                    var line = TextUtil.LineAround(notes, idx, 90);
+                    // A heading shows as its text ("### Backstory" → "Backstory"); a #tag stays as it is.
+                    snippet = line.StartsWith('#') && line.TrimStart('#').StartsWith(' ') ? line.TrimStart('#').TrimStart() : line;
+                }
                 else if (e.Summary.Contains(q, StringComparison.OrdinalIgnoreCase)) snippet = TextUtil.Truncate(e.Summary, 90);
             }
             hits.Add(new SearchHit(ItemTypes.Entry, e.Id, e.Title,

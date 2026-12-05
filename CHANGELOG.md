@@ -4,6 +4,18 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+### Added
+
+- **Several notes per entry**: the Notes tab lists an entry's notes on the left. Click *New note*, give it a title if you like (Backstory, Voice, Design tasks…), and drag notes to reorder them. Point at a note to delete it; Undo (or Ctrl+Z) brings it back.
+  - Notes you already have become the first note, unchanged.
+  - Search, [[links]], backlinks, renaming, History and the Markdown file in the vault cover every note. In the vault file each titled note gets a heading, so it reads well in Obsidian too.
+  - The reference *Sheet* shows all of an entry's notes.
+
+### Fixed
+
+- **Saving an edited image**: *Save as copy*, *Replace original*, Undo and Back in the image editor's top bar did nothing when clicked; the window took the click for its title bar and started a drag (Ctrl+S still worked). The buttons along the lightbox's top bar had the same problem. Both now respond to clicks.
+- Saving in the image editor applies a crop you drew but did not apply yet, so the saved picture is what you see. Closing the editor with such a crop asks first.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

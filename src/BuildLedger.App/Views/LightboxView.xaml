@@ -42,7 +42,8 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- top bar -->
+        <!-- top bar: it lies in the window's title-bar band, so each control opts in to clicks
+             (WindowChrome.IsHitTestVisibleInChrome); the empty space still drags the window -->
         <Grid Grid.ColumnSpan="2" Margin="16,0,150,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -53,7 +54,7 @@
                     <TextBlock Text="{Binding Counter}" Foreground="#D8FFFFFF" FontSize="12" />
                 </Border>
                 <!-- the file name: click it (or F2) to rename -->
-                <Grid VerticalAlignment="Center">
+                <Grid VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="NameButton" Style="{StaticResource Btn.Bare}" Cursor="IBeam" Command="{Binding BeginRenameCommand}" Focusable="False"
                             ToolTip="Rename (F2)" Visibility="{Binding IsRenaming, Converter={StaticResource BoolVisInv}}" IsEnabled="{Binding IsManaged}">
                         <TextBlock Text="{Binding Current.FileName}" Foreground="White" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="460" />
@@ -66,7 +67,7 @@
                     <Run Text="{Binding Current.Dimensions, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Current.SizeText, Mode=OneWay}" />
                 </TextBlock>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button Style="{StaticResource LbBtn}" Content="&#xE70F;" Command="{Binding EditCommand}" ToolTip="Edit: crop, rotate, adjust (E)"
                         Visibility="{Binding IsManaged, Converter={StaticResource BoolVis}}" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE8C8;" Command="{Binding CopyCommand}" ToolTip="Copy image (Ctrl+C)" />

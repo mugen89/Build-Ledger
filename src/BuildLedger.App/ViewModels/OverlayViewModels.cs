@@ -333,6 +333,15 @@ public sealed partial class ImageEditorViewModel : ObservableObject, IDisposable
         CropRect = new Rect(0, 0, 1, 1);
     }
 
+    /// <summary>A crop selection is on screen but not applied yet.</summary>
+    bool HasPendingCrop => IsCropping && (CropRect.Width < 0.999 || CropRect.Height < 0.999);
+
+    /// <summary>Saving keeps what is on screen: a crop that was drawn but not applied is applied first.</summary>
+    void ApplyPendingCrop()
+    {
+        if (HasPendingCrop) ApplyCrop();
+    }
+
     [RelayCommand] void ResetCrop() => CropRect = new Rect(0, 0, 1, 1);
 
     [RelayCommand]
@@ -406,6 +415,7 @@ public sealed partial class ImageEditorViewModel : ObservableObject, IDisposable
     [RelayCommand]
     async Task SaveCopy()
     {
+        ApplyPendingCrop();
         IsBusy = true;
         try
         {
@@ -428,6 +438,7 @@ public sealed partial class ImageEditorViewModel : ObservableObject, IDisposable
         if (!await AppServices.Dialogs.ConfirmAsync("Replace the original?",
                 "The edited image takes the original's place. The original is kept in Discards, so you can restore it.", "Replace"))
             return;
+        ApplyPendingCrop();
         IsBusy = true;
         try
         {
@@ -445,7 +456,8 @@ public sealed partial class ImageEditorViewModel : ObservableObject, IDisposable
 
     public async void RequestClose()
     {
-        if (HasChanges && !await AppServices.Dialogs.ConfirmAsync("Discard your edits?", "Your changes to this image will be lost.", "Discard edits", danger: true))
+        if ((HasChanges || HasPendingCrop) &&
+            !await AppServices.Dialogs.ConfirmAsync("Discard your edits?", "Your changes to this image will be lost.", "Discard edits", danger: true))
             return;
         AppServices.Main.CloseEditor();
     }

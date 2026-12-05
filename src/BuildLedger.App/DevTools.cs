@@ -38,6 +38,7 @@ static class DevTools
             await Settle(1600);
 
             if (Environment.GetEnvironmentVariable("BL_DUMP") is { Length: > 0 } dumpType) DumpTree(window, dumpType, output + ".tree.txt");
+            CheckCaptionBand(window, output + ".caption.txt");
 
             // Reference windows are photographed on their own.
             FrameworkElement shot = args.Overlay?.StartsWith("ref") == true && ReferenceWindows.Last is { } refWindow ? refWindow : window;
@@ -62,6 +63,47 @@ static class DevTools
         finally
         {
             Application.Current.Shutdown();
+        }
+    }
+
+    /// <summary>
+    /// Controls in the window's title-bar band that a click would not reach: Windows takes a click there for the
+    /// title bar (a drag) unless the element under the mouse opts in with WindowChrome.IsHitTestVisibleInChrome.
+    /// Written to <c>&lt;screenshot&gt;.caption.txt</c> (empty file = every control there is clickable).
+    /// </summary>
+    static void CheckCaptionBand(Window window, string file)
+    {
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(window) is not { } chrome) return;
+        double band = chrome.CaptionHeight + chrome.ResizeBorderThickness.Top;
+        var problems = new List<string>();
+        void Visit(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: true, ActualWidth: > 0, ActualHeight: > 0 } fe
+                && d is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.TextBoxBase
+                    or System.Windows.Controls.ComboBox or System.Windows.Controls.ListBoxItem or System.Windows.Controls.Slider)
+            {
+                var center = fe.TransformToAncestor(window).Transform(new Point(fe.ActualWidth / 2, fe.ActualHeight / 2));
+                // Only what is on top there (a page under an overlay cannot be clicked anyway), and not a control that
+                // is left to the title bar on purpose (it sets the property itself, e.g. the crumb of the page shown).
+                var source = DependencyPropertyHelper.GetValueSource(fe, System.Windows.Shell.WindowChrome.IsHitTestVisibleInChromeProperty).BaseValueSource;
+                if (center.Y < band && source is (BaseValueSource.Default or BaseValueSource.Inherited)
+                    && window.InputHitTest(center) is DependencyObject hit && Infrastructure.Visuals.IsInside(hit, fe)
+                    && !System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome((IInputElement)hit))
+                {
+                    var label = fe.ToolTip as string ?? (fe as System.Windows.Controls.ContentControl)?.Content as string ?? fe.Name;
+                    problems.Add($"{fe.GetType().Name} \"{label}\" at {center.X:0},{center.Y:0}");
+                }
+            }
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Visit(VisualTreeHelper.GetChild(d, i));
+        }
+        try
+        {
+            Visit(window);
+            File.WriteAllLines(file, problems);
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(file, "The check failed: " + ex.Message);
         }
     }
 
@@ -173,6 +215,17 @@ static class DevTools
                     if (images.Count > 0) await main.Scrambles.AcceptFilesAsync(images);
                     main.Scrambles.AddSnippet("What if the Hollow King was the first Ember Knight?");
                 }
+                break;
+            }
+            case "notes-edit" when main.CurrentPage is EntryViewModel entry && entry.Notes.Count >= 3:
+            {
+                // A note added, one moved to the top, one deleted (its undo toast shows), the new one in split view.
+                entry.ReorderNotesCommand.Execute(new ReorderArgs(entry.Notes[^1], entry.Notes[0], false));
+                entry.DeleteNoteCommand.Execute(entry.Notes[2]);
+                entry.AddNoteCommand.Execute(null);
+                entry.SelectedNote!.Title = "Rivals";
+                entry.SelectedNote.Text = "- [[The Hollow King]], who wants Seraphine's flame\n- Captain Mirel, who took his oath from him\n\nNever forgives, *never forgets*.";
+                entry.NotesMode = "split";
                 break;
             }
             case "section-editor":

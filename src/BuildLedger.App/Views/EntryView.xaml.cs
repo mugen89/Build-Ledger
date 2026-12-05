@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using BuildLedger.App.Infrastructure;
 using BuildLedger.App.Services;
 using BuildLedger.App.ViewModels;
@@ -9,12 +10,61 @@ namespace BuildLedger.App.Views;
 
 public partial class EntryView : UserControl
 {
+    EntryViewModel? _vm;
+
     public EntryView()
     {
         InitializeComponent();
         SizeChanged += (_, e) => ApplyWidth(e.NewSize.Width);
-        DataContextChanged += (_, _) => ApplyWidth(ActualWidth);
+        DataContextChanged += (_, _) =>
+        {
+            if (_vm != null)
+            {
+                _vm.NoteTitleFocusRequested -= FocusNoteTitle;
+                _vm.NoteSwitched -= ForgetNoteUndo;
+            }
+            _vm = DataContext as EntryViewModel;
+            if (_vm != null)
+            {
+                _vm.NoteTitleFocusRequested += FocusNoteTitle;
+                _vm.NoteSwitched += ForgetNoteUndo;
+            }
+            ApplyWidth(ActualWidth);
+        };
         PreviewMouseLeftButtonDown += OnPreviewDown;
+    }
+
+    // ---- notes ----
+
+    /// <summary>A note was added: the caret goes to its title.</summary>
+    void FocusNoteTitle() =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            NoteTitle.Focus();
+            NoteTitle.SelectAll();
+        }, DispatcherPriority.Loaded);
+
+    /// <summary>
+    /// The boxes show another note now: Ctrl+Z must not bring back the text of the one before.
+    /// Turning undo off and on again empties its list (after the bindings put the new note in).
+    /// </summary>
+    void ForgetNoteUndo() =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            foreach (var box in new[] { NoteTitle, NotesEditor })
+            {
+                box.IsUndoEnabled = false;
+                box.IsUndoEnabled = true;
+            }
+        }, DispatcherPriority.DataBind);
+
+    /// <summary>Enter (or the down arrow) in a note's title goes on to its text.</summary>
+    void OnNoteTitleKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Down) || !NotesEditor.IsVisible) return;
+        e.Handled = true;
+        NotesEditor.Focus();
+        NotesEditor.CaretIndex = 0;
     }
 
     /// <summary>On a narrow page the links panel floats over the content instead of squeezing it.</summary>

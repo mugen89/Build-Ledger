@@ -32,13 +32,13 @@ public sealed partial class Ledger
             int n = Mentions.Count(text, oldTitle, newTitle, ignoreCase: true, out var at);
             if (n > 0)
                 hits.Add(new RenameHit($"{target}:{itemId}:{subId}:", target, itemId, subId, owner, where,
-                    TextUtil.LineAround(text, at, 120), oldTitle, newTitle, n, IsPartial: false));
+                    EntryNotes.Readable(TextUtil.LineAround(text, at, 120)), oldTitle, newTitle, n, IsPartial: false));
             foreach (var (from, to) in partials)
             {
                 int m = Mentions.Count(text, from, to, ignoreCase: false, out var at2, protect);
                 if (m > 0)
                     hits.Add(new RenameHit($"{target}:{itemId}:{subId}:{from}", target, itemId, subId, owner, where,
-                        TextUtil.LineAround(text, at2, 120), from, to, m, IsPartial: true));
+                        EntryNotes.Readable(TextUtil.LineAround(text, at2, 120)), from, to, m, IsPartial: true));
             }
         }
 

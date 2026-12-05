@@ -1,4 +1,5 @@
 using BuildLedger.Core.Models;
+using BuildLedger.Core.Text;
 using Dapper;
 
 namespace BuildLedger.Core;
@@ -98,7 +99,12 @@ public sealed partial class Ledger
         }
 
         var kael = Make(EntryKinds.Character, "Kael Varn", "Disgraced knight, sworn shield of the last flame-mage.", Statuses.Wip,
-            "Kael was stripped of his oath after the fall of [[Duskhollow]]. He now protects [[Seraphine Vale]] and carries [[Emberfang]].\n\n- [x] Silhouette pass\n- [ ] Armor variants\n- [ ] Final turnaround",
+            EntryNotes.Serialize(
+            [
+                new("Backstory", "Kael was stripped of his oath after the fall of [[Duskhollow]]. He now protects [[Seraphine Vale]] and carries [[Emberfang]]."),
+                new("Design tasks", "- [x] Silhouette pass\n- [ ] Armor variants\n- [ ] Final turnaround"),
+                new("Voice", "Few words, dry humor. Speaks to his sword more kindly than to people."),
+            ]),
             ("Full name", "Kael Varn"), ("Age", "34"), ("Species / Race", "Human"), ("Role / Occupation", "Exiled knight"),
             ("Appearance", "Tall, scarred jaw, ash-grey eyes, braided dark hair"),
             ("Outfit / Gear", "Blackened plate with a cracked sun crest, tattered green cloak"),

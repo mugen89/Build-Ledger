@@ -439,69 +439,197 @@
             </ScrollViewer>
 
             <!-- ======================================================== notes -->
-            <Grid Grid.Row="2" Margin="40,12,28,16" Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=notes}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,10">
-                    <Border Style="{StaticResource Segment.Host}" DockPanel.Dock="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton Style="{StaticResource Radio.Segment}" Content="Write" GroupName="notesmode"
-                                         IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=write}" />
-                            <RadioButton Style="{StaticResource Radio.Segment}" Content="Split" GroupName="notesmode"
-                                         IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=split}" />
-                            <RadioButton Style="{StaticResource Radio.Segment}" Content="Preview" GroupName="notesmode"
-                                         IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=preview}" />
-                        </StackPanel>
+            <Grid Grid.Row="2" Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=notes}">
+                <!-- a prompt's notes tab: its text in one piece -->
+                <Grid Margin="40,12,28,16" Visibility="{Binding IsPrompt, Converter={StaticResource BoolVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,10">
+                        <Border Style="{StaticResource Segment.Host}" DockPanel.Dock="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Write" GroupName="notesmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=write}" />
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Split" GroupName="notesmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=split}" />
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Preview" GroupName="notesmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=preview}" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource T.Faint}" VerticalAlignment="Center">
+                            <Run Text="{Binding WordCount, Mode=OneWay}" /><Run Text=" words" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                   Text="Markdown · type [[ to link an entry · Ctrl+Click a link to open it · #tags" />
+                    </DockPanel>
+                    <TextBox Grid.Row="1" Text="{Binding Body, UpdateSourceTrigger=PropertyChanged}"
+                             i:WikiAutocomplete.ProjectId="{Binding LinkProjectId}" i:WikiAutocomplete.ExcludeId="{Binding Entry.Id}"
+                             i:Hint.Text="Write freely: backstory, scenes, rules, quotes. Link with [[Name]], embed art with ![[file.png]].">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource TextBox.Editor}">
+                                <Setter Property="Grid.ColumnSpan" Value="2" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NotesMode}" Value="split">
+                                        <Setter Property="Grid.ColumnSpan" Value="1" />
+                                        <Setter Property="Margin" Value="0,0,8,0" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding NotesMode}" Value="preview">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                    </TextBox>
+                    <Border Grid.Row="1" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="10" Padding="6,4">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NotesMode}" Value="split">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="Grid.Column" Value="1" />
+                                        <Setter Property="Margin" Value="8,0,0,0" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding NotesMode}" Value="preview">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="Grid.ColumnSpan" Value="2" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <i:MarkdownView Markdown="{Binding Body}" Context="{Binding MdContext}" />
                     </Border>
-                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource T.Faint}" VerticalAlignment="Center">
-                        <Run Text="{Binding WordCount, Mode=OneWay}" /><Run Text=" words" />
-                    </TextBlock>
-                    <TextBlock Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="16,0,0,0"
-                               Text="Markdown · type [[ to link an entry · Ctrl+Click a link to open it · #tags" />
-                </DockPanel>
-                <TextBox x:Name="NotesEditor" Grid.Row="1" Text="{Binding Body, UpdateSourceTrigger=PropertyChanged}"
-                         i:WikiAutocomplete.ProjectId="{Binding LinkProjectId}" i:WikiAutocomplete.ExcludeId="{Binding Entry.Id}"
-                         i:Hint.Text="Write freely: backstory, scenes, rules, quotes. Link with [[Name]], embed art with ![[file.png]].">
-                    <TextBox.Style>
-                        <Style TargetType="TextBox" BasedOn="{StaticResource TextBox.Editor}">
-                            <Setter Property="Grid.ColumnSpan" Value="2" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding NotesMode}" Value="split">
-                                    <Setter Property="Grid.ColumnSpan" Value="1" />
-                                    <Setter Property="Margin" Value="0,0,8,0" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding NotesMode}" Value="preview">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBox.Style>
-                </TextBox>
-                <Border Grid.Row="1" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="10" Padding="6,4">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding NotesMode}" Value="split">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Setter Property="Grid.Column" Value="1" />
-                                    <Setter Property="Margin" Value="8,0,0,0" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding NotesMode}" Value="preview">
-                                    <Setter Property="Visibility" Value="Visible" />
+                </Grid>
+
+                <!-- any other entry: a list of notes, each with a title of its own -->
+                <Grid Margin="28,12,28,16" Visibility="{Binding IsPrompt, Converter={StaticResource BoolVisInv}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="232" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- the list: drag a note to move it -->
+                    <DockPanel Margin="0,0,18,10">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Soft}" Command="{Binding AddNoteCommand}" ToolTip="Add a note">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE710;" Margin="0,0,7,0" />
+                                <TextBlock Text="New note" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Style="{StaticResource T.Caption}" Margin="4,0,0,0" VerticalAlignment="Center">
+                            <Run Text="NOTES" /><Run Text="  " /><Run Text="{Binding Notes.Count, Mode=OneWay}" />
+                        </TextBlock>
+                    </DockPanel>
+                    <ListBox Grid.Row="1" Margin="0,0,18,0" ItemsSource="{Binding Notes}" SelectedItem="{Binding SelectedNote}"
+                             i:DragReorder.Command="{Binding ReorderNotesCommand}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:NoteItem}">
+                                <Grid x:Name="row" Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock x:Name="title" Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Snippet}" Style="{StaticResource T.Faint}" FontSize="12" Margin="0,2,0,0"
+                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32"
+                                                   Visibility="{Binding Snippet, Converter={StaticResource NullVis}}" />
+                                    </StackPanel>
+                                    <Button x:Name="del" Grid.Column="1" Style="{StaticResource Btn.IconDanger}" Width="24" Height="24" FontSize="11" Content="&#xE74D;"
+                                            VerticalAlignment="Top" Margin="6,-2,-4,-2" Visibility="Hidden" ToolTip="Delete note"
+                                            Command="{Binding DataContext.DeleteNoteCommand, ElementName=Self}" CommandParameter="{Binding}" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="row" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="del" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding HasTitle}" Value="False">
+                                        <Setter TargetName="title" Property="Foreground" Value="{DynamicResource B.TextMuted}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- the selected note -->
+                    <DockPanel Grid.Column="1" Margin="0,0,0,10">
+                        <Border Style="{StaticResource Segment.Host}" DockPanel.Dock="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Write" GroupName="notelistmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=write}" />
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Split" GroupName="notelistmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=split}" />
+                                <RadioButton Style="{StaticResource Radio.Segment}" Content="Preview" GroupName="notelistmode"
+                                             IsChecked="{Binding NotesMode, Converter={StaticResource Eq}, ConverterParameter=preview}" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Run Text="{Binding SelectedNote.WordCount, Mode=OneWay}" /><Run Text=" words" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="16,0,0,0" TextTrimming="CharacterEllipsis"
+                                   Text="Markdown · type [[ to link an entry · Ctrl+Click a link to open it · #tags" />
+                    </DockPanel>
+                    <Grid Grid.Row="1" Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NoteTitle" Grid.ColumnSpan="2" Style="{StaticResource TextBox.Inline}" Margin="-4,0,0,10"
+                                 FontFamily="{DynamicResource F.Display}" FontSize="19" FontWeight="SemiBold"
+                                 Text="{Binding SelectedNote.Title, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Add a title"
+                                 PreviewKeyDown="OnNoteTitleKey" />
+                        <TextBox x:Name="NotesEditor" Grid.Row="1" Text="{Binding SelectedNote.Text, UpdateSourceTrigger=PropertyChanged}"
+                                 i:WikiAutocomplete.ProjectId="{Binding LinkProjectId}" i:WikiAutocomplete.ExcludeId="{Binding Entry.Id}"
+                                 i:Hint.Text="Write freely: backstory, scenes, rules, quotes. Link with [[Name]], embed art with ![[file.png]].">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource TextBox.Editor}">
                                     <Setter Property="Grid.ColumnSpan" Value="2" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <i:MarkdownView Markdown="{Binding Body}" Context="{Binding MdContext}" />
-                </Border>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NotesMode}" Value="split">
+                                            <Setter Property="Grid.ColumnSpan" Value="1" />
+                                            <Setter Property="Margin" Value="0,0,8,0" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding NotesMode}" Value="preview">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                        <Border Grid.Row="1" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="10" Padding="6,4">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NotesMode}" Value="split">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Grid.Column" Value="1" />
+                                            <Setter Property="Margin" Value="8,0,0,0" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding NotesMode}" Value="preview">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Grid.ColumnSpan" Value="2" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <i:MarkdownView Markdown="{Binding SelectedNote.Text}" Context="{Binding MdContext}" />
+                        </Border>
+                    </Grid>
+                </Grid>
             </Grid>
 
             <!-- ======================================================== gallery -->
