@@ -26,9 +26,15 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $tag = "v$Version"
 
-function Invoke-Git {
-    & git.exe @args | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') failed." }
+# git and dotnet report progress on stderr, which Windows PowerShell 5.1 can turn into errors.
+# Show their output and judge them by exit code only.
+function Invoke-Native {
+    $exe, $rest = $args
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $exe @rest 2>&1 | ForEach-Object { "$_" } | Out-Host }
+    finally { $ErrorActionPreference = $saved }
+    if ($LASTEXITCODE -ne 0) { throw "$exe $($rest -join ' ') failed (exit code $LASTEXITCODE)." }
 }
 
 # --- preconditions ------------------------------------------------------------------------------
@@ -68,19 +74,19 @@ if ($changelog -notmatch ('(?m)^##\s+\[?v?' + [regex]::Escape($Version) + '\]?(\
 
 # --- tests --------------------------------------------------------------------------------------
 if (-not $SkipTests) {
-    & dotnet test (Join-Path $PSScriptRoot 'BuildLedger.sln') -c Release | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'Tests failed; nothing was committed or tagged.' }
+    try { Invoke-Native dotnet test (Join-Path $PSScriptRoot 'BuildLedger.sln') -c Release }
+    catch { throw 'Tests failed; nothing was committed or tagged.' }
 }
 
 # --- commit, tag, push --------------------------------------------------------------------------
 if (-not $Message) { $Message = "Release $tag" }
-Invoke-Git add Directory.Build.props CHANGELOG.md
-if (git.exe diff --cached --name-only) { Invoke-Git commit -m $Message }
-Invoke-Git tag -a $tag -m "Build Ledger $Version"
+Invoke-Native git.exe add Directory.Build.props CHANGELOG.md
+if (git.exe diff --cached --name-only) { Invoke-Native git.exe commit -m $Message }
+Invoke-Native git.exe tag -a $tag -m "Build Ledger $Version"
 
 if ($Push) {
-    Invoke-Git push origin main
-    Invoke-Git push origin $tag
+    Invoke-Native git.exe push origin main
+    Invoke-Native git.exe push origin $tag
     Write-Host ''
     Write-Host "Pushed $tag. GitHub is building the release now:" -ForegroundColor Green
     Write-Host '  https://github.com/mugen89/Build-Ledger/actions'

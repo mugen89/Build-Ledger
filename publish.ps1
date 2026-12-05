@@ -74,7 +74,12 @@ function Invoke-Publish([bool]$Fd, [string]$Out) {
 
     $kind = if ($Fd) { 'framework-dependent' } else { 'self-contained' }
     Write-Host "Publishing Build Ledger ($Runtime, $kind)..." -ForegroundColor Cyan
-    & dotnet @publishArgs | Out-Host # keep dotnet's output out of the function's return value
+    # Show dotnet's output (kept out of this function's return value) and judge it by exit code only:
+    # Windows PowerShell 5.1 can turn a native tool's stderr into errors.
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & dotnet @publishArgs 2>&1 | ForEach-Object { "$_" } | Out-Host }
+    finally { $ErrorActionPreference = $saved }
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
     $exe = Join-Path $Out 'BuildLedger.exe'
