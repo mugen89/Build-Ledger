@@ -1,0 +1,66 @@
+<UserControl x:Class="BuildLedger.App.Views.CommandPaletteView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
+             xmlns:vm="clr-namespace:BuildLedger.App.ViewModels">
+    <Border Width="660" MaxHeight="560" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1" CornerRadius="14">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="44" ShadowDepth="12" Direction="270" Opacity="0.55" Color="Black" />
+        </Border.Effect>
+        <DockPanel>
+            <Grid DockPanel.Dock="Top" Margin="18,6,14,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource T.Icon}" FontSize="16" Text="&#xE721;" Foreground="{DynamicResource B.TextFaint}" />
+                <TextBox x:Name="Box" Grid.Column="1" Style="{StaticResource TextBox.Bare}" FontSize="17" Padding="10,12" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"
+                         i:Hint.Text="Search entries, projects, tags — or type a command" i:InputBehavior.FocusOnLoad="True" PreviewKeyDown="OnBoxKey" />
+                <Border Grid.Column="2" Style="{StaticResource Kbd}" Margin="0">
+                    <TextBlock Text="Esc" FontSize="11" Foreground="{DynamicResource B.TextFaint}" />
+                </Border>
+            </Grid>
+            <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource B.Border}" />
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,1,0,0" Padding="16,8">
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource Kbd}">
+                        <TextBlock Text="↑↓" FontSize="11" Foreground="{DynamicResource B.TextFaint}" />
+                    </Border>
+                    <TextBlock Text="move" Style="{StaticResource T.Faint}" Margin="2,0,14,0" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource Kbd}">
+                        <TextBlock Text="Enter" FontSize="11" Foreground="{DynamicResource B.TextFaint}" />
+                    </Border>
+                    <TextBlock Text="open / run" Style="{StaticResource T.Faint}" Margin="2,0,14,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Tip: type a name that doesn't exist yet to create it." Style="{StaticResource T.Faint}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+            <ListBox x:Name="List" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0" Margin="8,6"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseLeftButtonUp="OnListClick" Focusable="False">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:PaletteItem}">
+                        <Grid Margin="2,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="30" Height="30" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Top"
+                                    Background="{Binding Color, Converter={StaticResource HexBrushOrAccent}, ConverterParameter=0.14}">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="{Binding Glyph}" Foreground="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource T.Faint}" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding Subtitle, Converter={StaticResource NullVis}}" />
+                                <TextBlock Text="{Binding Snippet}" Style="{StaticResource T.Faint}" TextTrimming="CharacterEllipsis" FontStyle="Italic"
+                                           Visibility="{Binding Snippet, Converter={StaticResource NullVis}}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding Group}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="12,0,4,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Border>
+</UserControl>

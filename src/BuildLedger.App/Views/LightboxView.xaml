@@ -1,0 +1,166 @@
+<UserControl x:Class="BuildLedger.App.Views.LightboxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
+             xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
+             xmlns:m="clr-namespace:BuildLedger.Core.Models;assembly=BuildLedger.Core">
+    <UserControl.Resources>
+        <Style x:Key="LbBtn" TargetType="Button" BasedOn="{StaticResource Btn.Icon}">
+            <Setter Property="Foreground" Value="#D8FFFFFF" />
+            <Setter Property="i:Btn.HoverBackground" Value="#26FFFFFF" />
+            <Setter Property="i:Btn.HoverForeground" Value="White" />
+        </Style>
+        <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Btn.Bare}">
+            <Setter Property="Width" Value="52" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="26" Background="#59000000" BorderBrush="#33FFFFFF" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#99000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource B.Lightbox}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- top bar -->
+        <Grid Grid.ColumnSpan="2" Margin="16,0,150,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border CornerRadius="10" Padding="8,2" Background="#26FFFFFF" Margin="0,0,12,0" Visibility="{Binding HasMany, Converter={StaticResource BoolVis}}">
+                    <TextBlock Text="{Binding Counter}" Foreground="#D8FFFFFF" FontSize="12" />
+                </Border>
+                <TextBlock Text="{Binding Current.FileName}" Foreground="White" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="460" />
+                <TextBlock Foreground="#8CFFFFFF" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Run Text="{Binding Current.Dimensions, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Current.SizeText, Mode=OneWay}" />
+                </TextBlock>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource LbBtn}" Content="&#xE70F;" Command="{Binding EditCommand}" ToolTip="Edit: crop, rotate, adjust (E)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE8C8;" Command="{Binding CopyCommand}" ToolTip="Copy image (Ctrl+C)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE8B9;" Command="{Binding SetCoverCommand}" ToolTip="Use as cover" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE8A7;" Command="{Binding OpenExternalCommand}" ToolTip="Open in another app" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE838;" Command="{Binding RevealCommand}" ToolTip="Show in Explorer" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE946;" Command="{Binding ToggleInfoCommand}" ToolTip="Info (I)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE74D;" Command="{Binding DiscardCommand}" ToolTip="Discard (Del)" />
+                <Button Style="{StaticResource LbBtn}" Content="&#xE711;" Command="{Binding CloseCommand}" ToolTip="Close (Esc)" Margin="8,0,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- image -->
+        <Grid Grid.Row="1" x:Name="Stage" Background="Transparent" MouseLeftButtonDown="OnStageClick" ClipToBounds="True">
+            <Image x:Name="Fit" Source="{Binding Image}" Stretch="Uniform" StretchDirection="DownOnly" Margin="28,8,28,16" RenderOptions.BitmapScalingMode="HighQuality"
+                   Cursor="Hand" MouseLeftButtonDown="OnImageClick" Visibility="{Binding IsActualSize, Converter={StaticResource BoolVisInv}}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsActualSize, Converter={StaticResource BoolVis}}">
+                <Image Source="{Binding Image}" Stretch="None" Cursor="Hand" MouseLeftButtonDown="OnImageClick" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </ScrollViewer>
+            <TextBlock Text="Loading…" Foreground="#8CFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Visibility="{Binding Image, Converter={StaticResource NullVisInv}}" />
+            <TextBlock Text="This image could not be opened." Foreground="#D8FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Visibility="{Binding Failed, Converter={StaticResource BoolVis}}" />
+            <Button Style="{StaticResource Nav}" HorizontalAlignment="Left" Margin="18,0,0,0" Command="{Binding PrevCommand}" ToolTip="Previous (←)"
+                    Visibility="{Binding HasMany, Converter={StaticResource BoolVis}}">
+                <TextBlock Style="{StaticResource T.Icon}" FontSize="16" Text="&#xE76B;" Foreground="White" />
+            </Button>
+            <Button Style="{StaticResource Nav}" HorizontalAlignment="Right" Margin="0,0,18,0" Command="{Binding NextCommand}" ToolTip="Next (→)"
+                    Visibility="{Binding HasMany, Converter={StaticResource BoolVis}}">
+                <TextBlock Style="{StaticResource T.Icon}" FontSize="16" Text="&#xE76C;" Foreground="White" />
+            </Button>
+        </Grid>
+
+        <!-- filmstrip -->
+        <ListBox Grid.Row="2" ItemsSource="{Binding Items}" SelectedIndex="{Binding Index}" Background="Transparent" BorderThickness="0" Margin="16,0,16,12"
+                 HorizontalAlignment="Center" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 Visibility="{Binding HasMany, Converter={StaticResource BoolVis}}">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="bd" Margin="3" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" Opacity="0.55">
+                                    <ContentPresenter />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="bd" Property="Opacity" Value="0.85" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="bd" Property="Opacity" Value="1" />
+                                        <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:AssetItem}">
+                    <Grid Width="54" Height="54" i:Clip.CornerRadius="5" Background="#1AFFFFFF">
+                        <Image Stretch="UniformToFill" i:Img.Size="120" i:Img.Path="{Binding Path}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- info -->
+        <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Width="280" Background="#C8101010" BorderBrush="#22FFFFFF" BorderThickness="1,0,0,0"
+                Visibility="{Binding ShowInfo, Converter={StaticResource BoolVis}}">
+            <ScrollViewer Style="{StaticResource PageScroll}">
+                <StackPanel Margin="18,16" TextElement.Foreground="#D8FFFFFF">
+                    <StackPanel Visibility="{Binding Current.Caption, Converter={StaticResource NullVis}}">
+                        <TextBlock Text="CAPTION" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                        <TextBlock Text="{Binding Current.Caption}" TextWrapping="Wrap" Foreground="White" Margin="0,0,0,14" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding Current.Collection, Converter={StaticResource NullVis}}">
+                        <TextBlock Text="COLLECTION" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                        <TextBlock Text="{Binding Current.Collection}" Foreground="White" Margin="0,0,0,14" />
+                    </StackPanel>
+                    <TextBlock Text="ADDED" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                    <TextBlock Text="{Binding Current.Asset.CreatedAt, Converter={StaticResource DateText}}" Foreground="White" Margin="0,0,0,14" />
+                    <TextBlock Text="ORIGINAL NAME" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                    <TextBlock Text="{Binding Current.Asset.OriginalName}" Foreground="White" TextWrapping="Wrap" Margin="0,0,0,14" />
+                    <StackPanel Visibility="{Binding Current.Stamps.Count, Converter={StaticResource CountVis}}" Margin="0,0,0,10">
+                        <TextBlock Text="STAMPS" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                        <ItemsControl ItemsSource="{Binding Current.Stamps}" ItemTemplate="{StaticResource Tmpl.Stamp}" ItemsPanel="{StaticResource Panel.Wrap}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding Current.Tags.Count, Converter={StaticResource CountVis}}">
+                        <TextBlock Text="TAGS" Style="{StaticResource T.Caption}" Foreground="#8CFFFFFF" />
+                        <ItemsControl ItemsSource="{Binding Current.Tags}" ItemTemplate="{StaticResource Tmpl.TagChip}" ItemsPanel="{StaticResource Panel.Wrap}" />
+                    </StackPanel>
+                    <TextBlock Text="Right-click the picture in the gallery to add stamps, tags or a caption." Style="{StaticResource T.Faint}" Foreground="#73FFFFFF"
+                               TextWrapping="Wrap" Margin="0,10,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

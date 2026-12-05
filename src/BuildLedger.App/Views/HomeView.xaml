@@ -1,0 +1,259 @@
+<UserControl x:Class="BuildLedger.App.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
+             xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
+             xmlns:svc="clr-namespace:BuildLedger.App.Services">
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel Style="{StaticResource PageBody}">
+
+            <!-- greeting + stats -->
+            <Grid Margin="0,6,0,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding DateLine, Converter={StaticResource Upper}}" Style="{StaticResource T.Caption}" Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource T.Display}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <StackPanel.Resources>
+                        <Style x:Key="Stat" TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource B.Surface}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource B.Border}" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="CornerRadius" Value="10" />
+                            <Setter Property="Padding" Value="14,8" />
+                            <Setter Property="Margin" Value="8,0,0,0" />
+                            <Setter Property="MinWidth" Value="92" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <Border Style="{StaticResource Stat}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Stats.Projects}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" />
+                            <TextBlock Text="{Binding Stats.Projects, Converter={StaticResource Plural}, ConverterParameter=project|projects}" Style="{StaticResource T.Faint}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Stat}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Stats.Entries}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" />
+                            <TextBlock Text="{Binding Stats.Entries, Converter={StaticResource Plural}, ConverterParameter=entry|entries}" Style="{StaticResource T.Faint}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Stat}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Stats.Images}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" />
+                            <TextBlock Text="{Binding Stats.Images, Converter={StaticResource Plural}, ConverterParameter=image|images}" Style="{StaticResource T.Faint}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Stat}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Stats.Prompts}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" />
+                            <TextBlock Text="{Binding Stats.Prompts, Converter={StaticResource Plural}, ConverterParameter=prompt|prompts}" Style="{StaticResource T.Faint}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- quick capture -->
+            <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,0,30">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource T.Icon}" Text="&#xE70B;" FontSize="16" Margin="12,0,6,0" Foreground="{DynamicResource B.Accent}" VerticalAlignment="Top"
+                               Padding="0,9,0,0" />
+                    <TextBox Grid.Column="1" Style="{StaticResource TextBox.Bare}" Text="{Binding CaptureText, UpdateSourceTrigger=PropertyChanged}" FontSize="14.5"
+                             i:Hint.Text="Capture a thought, a name, a scene… (first line becomes the title, Ctrl+Enter saves)" Padding="6,8"
+                             AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" VerticalScrollBarVisibility="Auto" i:WikiAutocomplete.ProjectId="">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CaptureCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <Button Grid.Column="2" Style="{StaticResource Btn.Soft}" Content="Save to Inbox" Command="{Binding CaptureCommand}" VerticalAlignment="Top" Margin="8,2,2,2" />
+                </Grid>
+            </Border>
+
+            <!-- projects -->
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource Btn.Ghost}" Content="New project" Command="{Binding NewProjectCommand, Source={x:Static svc:AppServices.Main}}" />
+                </StackPanel>
+                <TextBlock Text="Projects" Style="{StaticResource T.H2}" VerticalAlignment="Center" />
+            </DockPanel>
+            <ContentControl Style="{StaticResource EmptyState}" Tag="&#xE8F1;" Margin="0,0,0,30"
+                            Visibility="{Binding HasProjects, Converter={StaticResource BoolVisInv}}">
+                <StackPanel>
+                    <TextBlock Text="Start your first project" Style="{StaticResource T.H3}" HorizontalAlignment="Center" />
+                    <TextBlock Style="{StaticResource T.Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,18"
+                               Text="A project is a world or a game. It keeps characters, locations, props, narrative and style in ordered sections, each with its own folder." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource Btn.Primary}" Content="Create a project" Command="{Binding NewProjectCommand, Source={x:Static svc:AppServices.Main}}" />
+                        <Button Content="Load a demo project" Margin="8,0,0,0" Command="{Binding LoadDemoCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </ContentControl>
+            <ItemsControl ItemsSource="{Binding Projects}" Margin="0,0,0,26" Visibility="{Binding HasProjects, Converter={StaticResource BoolVis}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ProjectCard}">
+                        <Button Style="{StaticResource Btn.Card}" Width="300" Height="214" Margin="0,0,16,16"
+                                Command="{Binding DataContext.OpenProjectCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                i:MenuBehavior.Source="{Binding}">
+                            <Grid i:Clip.CornerRadius="11">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="112" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Border>
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="{Binding Color, Converter={StaticResource HexColor}, ConverterParameter=0.55}" Offset="0" />
+                                            <GradientStop Color="{Binding Color, Converter={StaticResource HexColor}, ConverterParameter=0.12}" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="40" Opacity="0.85" Text="{Binding Project.Icon}" Foreground="White" />
+                                </Border>
+                                <Image Stretch="UniformToFill" i:Img.Size="600" i:Img.Path="{Binding CoverPath}" />
+                                <StackPanel Grid.Row="1" Margin="14,11,14,12">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding UpdatedAt, Converter={StaticResource RelTime}}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" />
+                                        <Ellipse Width="8" Height="8" Fill="{Binding Color, Converter={StaticResource HexBrush}}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource T.Muted}" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"
+                                               TextWrapping="Wrap" MaxHeight="34" />
+                                    <TextBlock Text="{Binding Breakdown}" Style="{StaticResource T.Faint}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- continue -->
+            <StackPanel Visibility="{Binding HasRecent, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="Continue where you left off" Style="{StaticResource T.H2}" Margin="0,0,0,12" />
+                <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource Tmpl.EntryTile}" ItemsPanel="{StaticResource Panel.Wrap}" Margin="0,0,0,18" />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding Pinned.Count, Converter={StaticResource CountVis}}">
+                <TextBlock Text="Pinned" Style="{StaticResource T.H2}" Margin="0,0,0,12" />
+                <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource Tmpl.EntryTile}" ItemsPanel="{StaticResource Panel.Wrap}" Margin="0,0,0,18" />
+            </StackPanel>
+
+            <!-- recent images -->
+            <StackPanel Visibility="{Binding Images.Count, Converter={StaticResource CountVis}}">
+                <TextBlock Text="Recent art &amp; references" Style="{StaticResource T.H2}" Margin="0,0,0,12" />
+                <ItemsControl ItemsSource="{Binding Images}" Margin="0,0,0,26">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:RecentImage}">
+                            <Button Style="{StaticResource Btn.Card}" Width="118" Height="118" Margin="0,0,10,10" ToolTip="{Binding Name}"
+                                    Command="{Binding DataContext.OpenImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                <Grid i:Clip.CornerRadius="11" Background="{DynamicResource B.Placeholder}">
+                                    <Image Stretch="UniformToFill" i:Img.Size="240" i:Img.Path="{Binding Path}" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- creative tools -->
+            <TextBlock Text="Creative tools" Style="{StaticResource T.H2}" Margin="0,4,0,12" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="1.35*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- name forge -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE72C;" Command="{Binding GenerateNamesCommand}" ToolTip="New names" />
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding NameStyles}" SelectedItem="{Binding NameStyle}" Width="120" Margin="0,0,6,0" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE77B;" Foreground="{DynamicResource B.Accent}" Margin="0,0,9,0" />
+                                <TextBlock Text="Name forge" Style="{StaticResource T.H3}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Names}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,2" Background="Transparent" x:Name="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding}" FontSize="14" FontFamily="{DynamicResource F.Display}" VerticalAlignment="Center" Margin="2,6" />
+                                        <StackPanel x:Name="acts" Grid.Column="1" Orientation="Horizontal" Visibility="Hidden">
+                                            <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8C8;" ToolTip="Copy"
+                                                    Command="{Binding DataContext.CopyNameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource Btn.Chip}" Content="Create character" Margin="4,0,0,0"
+                                                    Command="{Binding DataContext.UseNameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <Trigger SourceName="row" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="acts" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- spark table -->
+                <Border Grid.Column="2" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource Btn.Chip}" Content="Roll all" Command="{Binding RollAllCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource Btn.Chip}" Content="Copy" Command="{Binding CopyRollsCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource Btn.Chip}" Content="Save as note" Command="{Binding SparkNoteCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE945;" Foreground="{DynamicResource B.Warning}" Margin="0,0,9,0" />
+                                <TextBlock Text="Spark table" Style="{StaticResource T.H3}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Rolls}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:InspirationRoll}">
+                                    <Button Style="{StaticResource Btn.Row}" Padding="6,6" Margin="0,0,0,1" ToolTip="Click to re-roll"
+                                            Command="{Binding DataContext.RerollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="112" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Category, Converter={StaticResource Upper}}" Style="{StaticResource T.Caption}" Margin="0" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontSize="13.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE8B1;" Foreground="{DynamicResource B.TextFaint}" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+TestResults/
+*.binlog
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.DotSettings.user
+
+# Build Ledger data created when the app runs from the repo folder (it is portable:
+# it writes Data\, Vault\ and Backups\ next to the exe). Never commit personal work.
+/Data/
+/Vault/
+/Backups/
+**/Data/ledger.db*
+**/Data/settings.json
+**/Data/Logs/
+**/Data/Cache/
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store

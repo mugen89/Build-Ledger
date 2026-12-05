@@ -1,0 +1,585 @@
+<UserControl x:Class="BuildLedger.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
+             xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
+             xmlns:m="clr-namespace:BuildLedger.Core.Models;assembly=BuildLedger.Core"
+             x:Name="Self">
+    <UserControl.Resources>
+        <Style x:Key="Group" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="20,18" />
+            <Setter Property="Margin" Value="0,0,0,16" />
+        </Style>
+        <Style x:Key="GroupTitle" TargetType="TextBlock" BasedOn="{StaticResource T.H3}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="Help" TargetType="TextBlock" BasedOn="{StaticResource T.Muted}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource B.Text}" />
+        </Style>
+        <Style x:Key="Row" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+        <Style x:Key="PathRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="40,18,28,0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="28" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- section nav -->
+        <StackPanel>
+            <TextBlock Text="Settings" Style="{StaticResource T.Display}" Margin="0,0,0,18" />
+            <ListBox Style="{StaticResource NavList}" SelectedValuePath="Tag" SelectedValue="{Binding Section}">
+                <ListBoxItem Tag="appearance">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE790;" Margin="0,0,12,0" />
+                        <TextBlock Text="Appearance" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="general">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE713;" Margin="0,0,12,0" />
+                        <TextBlock Text="General &amp; files" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="stamps">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE8EF;" Margin="0,0,12,0" />
+                        <TextBlock Text="Stamps" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="data">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE8F1;" Margin="0,0,12,0" />
+                        <TextBlock Text="Data &amp; backups" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="about">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="13" Text="&#xE946;" Margin="0,0,12,0" />
+                        <TextBlock Text="About &amp; updates" />
+                    </StackPanel>
+                </ListBoxItem>
+            </ListBox>
+        </StackPanel>
+
+        <!-- ============================================================ appearance -->
+        <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=appearance}">
+            <StackPanel Margin="0,0,12,40" MaxWidth="980" HorizontalAlignment="Left">
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Theme" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}" Text="Dark greens first, plus a few other moods. Changes apply instantly." />
+                        <ItemsControl ItemsSource="{Binding Themes}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ThemeChoice}">
+                                    <Button Style="{StaticResource Btn.Bare}" Margin="0,0,14,14" Command="{Binding DataContext.PickThemeCommand, ElementName=Self}" CommandParameter="{Binding}"
+                                            ToolTip="{Binding Theme.Description}">
+                                        <StackPanel Width="176">
+                                            <Grid>
+                                                <Border x:Name="ring" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" Margin="-4" />
+                                                <Border CornerRadius="9" Height="104" Background="{Binding Theme.Bg, Converter={StaticResource HexBrush}}"
+                                                        BorderBrush="{Binding Theme.Border, Converter={StaticResource HexBrush}}" BorderThickness="1" i:Clip.CornerRadius="9">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="42" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Background="{Binding Theme.Sidebar, Converter={StaticResource HexBrush}}">
+                                                            <StackPanel Margin="7,10,7,0">
+                                                                <Border Height="9" CornerRadius="3" Background="{Binding Theme.Accent, Converter={StaticResource HexBrush}}" Margin="0,0,0,7" />
+                                                                <Border Height="5" CornerRadius="2" Background="{Binding Theme.TextMuted, Converter={StaticResource HexBrush}}" Opacity="0.5" Margin="0,0,0,5" />
+                                                                <Border Height="5" CornerRadius="2" Background="{Binding Theme.TextMuted, Converter={StaticResource HexBrush}}" Opacity="0.5" Margin="0,0,6,5" />
+                                                                <Border Height="5" CornerRadius="2" Background="{Binding Theme.TextMuted, Converter={StaticResource HexBrush}}" Opacity="0.5" Margin="0,0,3,0" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="10,10,10,0">
+                                                            <Border Height="7" Width="70" HorizontalAlignment="Left" CornerRadius="3" Background="{Binding Theme.Text, Converter={StaticResource HexBrush}}" Opacity="0.85" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                                                <Border Width="44" Height="42" CornerRadius="5" Background="{Binding Theme.Surface, Converter={StaticResource HexBrush}}"
+                                                                        BorderBrush="{Binding Theme.Border, Converter={StaticResource HexBrush}}" BorderThickness="1" Margin="0,0,6,0" />
+                                                                <Border Width="44" Height="42" CornerRadius="5" Background="{Binding Theme.Surface, Converter={StaticResource HexBrush}}"
+                                                                        BorderBrush="{Binding Theme.Border, Converter={StaticResource HexBrush}}" BorderThickness="1" />
+                                                            </StackPanel>
+                                                            <Border Height="12" Width="46" HorizontalAlignment="Left" CornerRadius="6" Margin="0,9,0,0"
+                                                                    Background="{Binding Theme.Accent, Converter={StaticResource HexBrush}}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+                                            <DockPanel Margin="2,9,2,0">
+                                                <TextBlock x:Name="check" DockPanel.Dock="Right" Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE73E;"
+                                                           Foreground="{DynamicResource B.Accent}" Visibility="Collapsed" />
+                                                <TextBlock Text="{Binding Theme.Name}" FontWeight="SemiBold" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Theme.Description}" Style="{StaticResource T.Faint}" Margin="2,2,2,0" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                            <Setter TargetName="check" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button Style="{StaticResource Btn.Ghost}" Content="Export current theme as JSON" Command="{Binding ExportThemeCommand}" Margin="0,0,6,0" />
+                            <Button Style="{StaticResource Btn.Ghost}" Content="Reload custom themes" Command="{Binding ReloadThemesCommand}" Margin="0,0,6,0" />
+                            <Button Style="{StaticResource Btn.Ghost}" Content="Open themes folder" Command="{Binding OpenThemesFolderCommand}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Accent color" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}" Text="Override the theme's accent, or keep the theme default." />
+                        <WrapPanel>
+                            <Button Style="{StaticResource Btn.Chip}" Content="Theme default" Margin="0,0,10,6" Command="{Binding PickAccentCommand}" CommandParameter="{x:Null}" />
+                            <ItemsControl ItemsSource="{Binding AccentColors}" ItemsPanel="{StaticResource Panel.Wrap}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource Btn.Bare}" Width="26" Height="26" Margin="0,0,6,6" ToolTip="{Binding}"
+                                                Command="{Binding DataContext.PickAccentCommand, ElementName=Self}" CommandParameter="{Binding}">
+                                            <Ellipse Width="20" Height="20" Fill="{Binding Converter={StaticResource HexBrush}}" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBox Text="{Binding AccentHex, UpdateSourceTrigger=PropertyChanged}" Width="110" i:Hint.Text="#2FBF71" FontFamily="{StaticResource F.Mono}" Margin="6,0,0,6" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Text &amp; size" Style="{StaticResource GroupTitle}" Margin="0,0,0,14" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="60" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Interface scale" Style="{StaticResource Label}" />
+                            <Slider Grid.Column="1" Minimum="0.8" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding UiScale}" MaxWidth="360" HorizontalAlignment="Stretch" />
+                            <TextBlock Grid.Column="2" Text="{Binding UiScale, StringFormat={}{0:P0}}" Style="{StaticResource T.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Writing font" Style="{StaticResource Label}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Fonts}" SelectedItem="{Binding EditorFont}" MaxWidth="360" HorizontalAlignment="Left" Width="360">
+                                <ComboBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ComboBox.ItemsPanel>
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="13.5" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="60" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Writing size" Style="{StaticResource Label}" />
+                            <Slider Grid.Column="1" Minimum="11" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding EditorFontSize}" MaxWidth="360" />
+                            <TextBlock Grid.Column="2" Text="{Binding EditorFontSize, StringFormat={}{0} pt}" Style="{StaticResource T.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
+                        <Border Background="{DynamicResource B.Input}" CornerRadius="8" Padding="14,10" Margin="200,0,60,14" HorizontalAlignment="Stretch" MaxWidth="360">
+                            <TextBlock Text="Kael Varn was born under a red comet, the seventh son of a disgraced lighthouse keeper." TextWrapping="Wrap"
+                                       FontFamily="{DynamicResource F.Editor}" FontSize="{DynamicResource S.EditorFontSize}" />
+                        </Border>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowCaptions}" HorizontalAlignment="Left">
+                            <TextBlock Text="Show file names under gallery thumbnails" />
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ============================================================ general -->
+        <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=general}">
+            <StackPanel Margin="0,0,12,40" MaxWidth="880" HorizontalAlignment="Left">
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="You" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}" Text="Used by stamps ({user}) and the home greeting. Dates and times use these formats everywhere ({date}, {time})." />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Your name" Style="{StaticResource Label}" />
+                            <TextBox Grid.Column="1" Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" Width="280" HorizontalAlignment="Left" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Date and time format" Style="{StaticResource Label}" />
+                            <ComboBox Grid.Column="1" IsEditable="True" ItemsSource="{Binding DateFormats}" Text="{Binding DateFormat, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+                            <ComboBox Grid.Column="2" IsEditable="True" ItemsSource="{Binding TimeFormats}" Text="{Binding TimeFormat, UpdateSourceTrigger=PropertyChanged}" Width="110" Margin="8,0,0,0" />
+                            <TextBlock Grid.Column="3" Text="{Binding DatePreview}" Style="{StaticResource T.Muted}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Naming imported files" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}" Text="Files you add are copied into the entry's folder and renamed with this pattern. {original} keeps the original name. Click a token to add it." />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Pattern" Style="{StaticResource Label}" />
+                            <TextBox Grid.Column="1" Text="{Binding ImportNamePattern, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource F.Mono}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Example" Style="{StaticResource Label}" Foreground="{DynamicResource B.TextMuted}" />
+                            <TextBlock Grid.Column="1" Text="{Binding ImportPreview}" FontFamily="{StaticResource F.Mono}" Foreground="{DynamicResource B.Accent}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding TokenHelp}" ItemsPanel="{StaticResource Panel.Wrap}" Margin="200,0,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:TokenInfo}">
+                                    <Button Style="{StaticResource Btn.Chip}" Margin="0,0,5,5" Content="{Binding Token}" ToolTip="{Binding Description}" FontFamily="{StaticResource F.Mono}"
+                                            Command="{Binding DataContext.InsertImportTokenCommand, ElementName=Self}" CommandParameter="{Binding Token}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Safety nets" Style="{StaticResource GroupTitle}" Margin="0,0,0,14" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Automatic snapshots while editing" Style="{StaticResource Label}" />
+                                <TextBlock Text="Minutes between history snapshots of an entry (0 turns them off; manual snapshots still work)." Style="{StaticResource T.Faint}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBox Grid.Column="1" Text="{Binding RevisionIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalAlignment="Center" />
+                        </Grid>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ConfirmPermanentDelete}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Ask before deleting forever" />
+                                <TextBlock Text="Deleting from Discards sends files to the Windows Recycle Bin." Style="{StaticResource T.Faint}" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WriteMarkdownMirror}">
+                            <StackPanel>
+                                <TextBlock Text="Keep Markdown copies in the vault" />
+                                <TextBlock Text="Every entry is also written as a .md file next to its files, so the Vault folder opens as an Obsidian vault." Style="{StaticResource T.Faint}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ============================================================ stamps -->
+        <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=stamps}">
+            <StackPanel Margin="0,0,12,40" MaxWidth="880" HorizontalAlignment="Left">
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Primary}" Command="{Binding NewStampCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE710;" Margin="0,0,7,0" Foreground="{DynamicResource B.AccentText}" />
+                                    <TextBlock Text="New stamp" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="Stamp templates" Style="{StaticResource GroupTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Help}" Margin="0,4,0,16"
+                                   Text="Stamps mark entries and files like a rubber stamp: the date you approved a design, who drew it, which version went to print. Tokens such as {date}, {time}, {user}, {project} are filled in when you stamp. Drag to reorder." />
+                        <ItemsControl ItemsSource="{Binding Stamps}" i:DragReorder.Command="{Binding ReorderStampsCommand}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type m:StampTemplate}">
+                                    <Border x:Name="row" Background="{DynamicResource B.Raised}" CornerRadius="10" Padding="14,10" Margin="0,0,0,8" BorderThickness="1"
+                                            BorderBrush="{DynamicResource B.Border}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="230" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="4" BorderThickness="1.5" Padding="7,2,8,3" RenderTransformOrigin="0.5,0.5"
+                                                    BorderBrush="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" Background="{Binding Color, Converter={StaticResource HexBrushOrAccent}, ConverterParameter=0.08}">
+                                                <Border.RenderTransform>
+                                                    <RotateTransform Angle="-2" />
+                                                </Border.RenderTransform>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="{Binding Icon}" Margin="0,0,6,0" Foreground="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" />
+                                                    <TextBlock FontSize="11.5" FontWeight="Bold" Foreground="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" MaxWidth="190"
+                                                               TextTrimming="CharacterEllipsis" Text="{Binding Template, Converter={StaticResource TokenPreview}}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Template}" FontFamily="{StaticResource F.Mono}" FontSize="11.5" Foreground="{DynamicResource B.TextFaint}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource Btn.Ghost}" Content="Edit" Command="{Binding DataContext.EditStampCommand, ElementName=Self}" CommandParameter="{Binding}" />
+                                                <Button Style="{StaticResource Btn.IconDanger}" Content="&#xE74D;" ToolTip="Delete" Margin="4,0,0,0"
+                                                        Command="{Binding DataContext.DeleteStampCommand, ElementName=Self}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ============================================================ data -->
+        <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=data}">
+            <StackPanel Margin="0,0,12,40" MaxWidth="880" HorizontalAlignment="Left">
+                <Border Style="{StaticResource Group}" Visibility="{Binding IsFallback, Converter={StaticResource BoolVis}}" BorderBrush="{DynamicResource B.Warning}">
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource B.Warning}"
+                               Text="The program folder can't be written to, so your data is stored in your user profile instead. Move Build Ledger to a writable folder (e.g. a drive or Documents) to keep everything portable." />
+                </Border>
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Where your work lives" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}"
+                                   Text="Everything sits next to the program, with relative paths: copy or move the whole folder (USB stick, cloud folder…) and it keeps working. Two stores work together: the database (fast search, links, order, tags, stamps) and the vault (your files in ordered folders plus Markdown copies)." />
+                        <DockPanel Style="{StaticResource PathRow}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenPathCommand}" CommandParameter="{Binding RootPath}" ToolTip="Open" />
+                            <TextBlock Text="Data folder" Width="130" Style="{StaticResource T.Muted}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding RootPath}" FontFamily="{StaticResource F.Mono}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource PathRow}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenPathCommand}" CommandParameter="{Binding DbPath}" ToolTip="Show" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding DbSize}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="10,0" />
+                            <TextBlock Text="Database" Width="130" Style="{StaticResource T.Muted}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DbPath}" FontFamily="{StaticResource F.Mono}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource PathRow}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenPathCommand}" CommandParameter="{Binding VaultPath}" ToolTip="Open" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding VaultSize}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="10,0" />
+                            <TextBlock Text="Vault (folders)" Width="130" Style="{StaticResource T.Muted}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding VaultPath}" FontFamily="{StaticResource F.Mono}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource PathRow}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenPathCommand}" CommandParameter="{Binding BackupsPath}" ToolTip="Open" />
+                            <TextBlock Text="Backups" Width="130" Style="{StaticResource T.Muted}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding BackupsPath}" FontFamily="{StaticResource F.Mono}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource T.Faint}" Margin="0,8,0,0">
+                            <Run Text="{Binding Stats.Projects, Mode=OneWay}" /><Run Text="{Binding Stats.Projects, Mode=OneWay, Converter={StaticResource Plural}, ConverterParameter=' project · | projects · '}" /><Run Text="{Binding Stats.Entries, Mode=OneWay}" /><Run Text="{Binding Stats.Entries, Mode=OneWay, Converter={StaticResource Plural}, ConverterParameter=' entry · | entries · '}" /><Run Text="{Binding Stats.Assets, Mode=OneWay}" /><Run Text="{Binding Stats.Assets, Mode=OneWay, Converter={StaticResource Plural}, ConverterParameter=' file · | files · '}" /><Run Text="{Binding Stats.Tags, Mode=OneWay}" /><Run Text="{Binding Stats.Tags, Mode=OneWay, Converter={StaticResource Plural}, ConverterParameter=' tag · | tags · '}" /><Run Text="{Binding Stats.Discards, Mode=OneWay}" /><Run Text=" discarded" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Backups" Style="{StaticResource GroupTitle}" />
+                        <TextBlock Style="{StaticResource Help}" Text="Database backups are small and quick. A full backup zips the database and the whole vault." />
+                        <WrapPanel Margin="0,0,0,14">
+                            <Button Style="{StaticResource Btn.Primary}" Content="Back up database now" Command="{Binding BackupNowCommand}" Margin="0,0,8,6" />
+                            <Button Content="Full backup (zip)" Command="{Binding FullBackupCommand}" Margin="0,0,8,6" />
+                        </WrapPanel>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoBackupOnStart}" Margin="0,0,0,12" HorizontalAlignment="Left">
+                            <TextBlock Text="Back up the database every time Build Ledger starts" />
+                        </CheckBox>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Database backups to keep" Style="{StaticResource Label}" Margin="0,0,14,0" />
+                            <TextBox Grid.Column="1" Text="{Binding BackupsToKeep, UpdateSourceTrigger=PropertyChanged}" Width="70" HorizontalAlignment="Left" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding BackupFiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BackupInfo}">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Style="{StaticResource T.Faint}" />
+                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE8F7;" Margin="0,0,10,0" Foreground="{DynamicResource B.TextFaint}" />
+                                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource F.Mono}" FontSize="12" Foreground="{DynamicResource B.TextMuted}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Maintenance" Style="{StaticResource GroupTitle}" Margin="0,0,0,14" />
+                        <DockPanel Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Content="Rewrite Markdown files" Command="{Binding RebuildMirrorsCommand}" />
+                            <StackPanel>
+                                <TextBlock Text="Markdown copies" Style="{StaticResource Label}" />
+                                <TextBlock Text="Regenerate every .md file in the vault from the database." Style="{StaticResource T.Faint}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Clear cache" Command="{Binding ClearCacheCommand}" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Label}">
+                                    <Run Text="Thumbnail cache" /><Run Text="{Binding CacheSize, Mode=OneWay, StringFormat=' · {0}'}" Foreground="{DynamicResource B.TextFaint}" />
+                                </TextBlock>
+                                <TextBlock Text="Small previews of large images. Safe to clear; they are rebuilt when needed." Style="{StaticResource T.Faint}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ============================================================ about -->
+        <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=about}">
+            <StackPanel Margin="0,0,12,40" MaxWidth="880" HorizontalAlignment="Left">
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource GroupTitle}">
+                            <Run Text="Build Ledger " /><Run Text="{Binding Version, Mode=OneWay}" Foreground="{DynamicResource B.TextMuted}" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding BuildKind}" Style="{StaticResource T.Faint}" />
+                        <TextBlock Style="{StaticResource Help}" Margin="0,10,0,16"
+                                   Text="A portable drafting desk for characters, worlds and games. Your data is plain SQLite plus ordinary folders and Markdown, so nothing is locked in." />
+
+                        <!-- update status -->
+                        <Border CornerRadius="8" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" Padding="16,12">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Check for updates" Command="{Binding CheckForUpdatesNowCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                        IsEnabled="{Binding Updates.IsBusy, Converter={StaticResource Not}}" />
+                                <TextBlock DockPanel.Dock="Left" FontSize="16" VerticalAlignment="Top" Margin="0,1,12,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource T.Icon}">
+                                            <Setter Property="Text" Value="&#xE895;" />
+                                            <Setter Property="Foreground" Value="{DynamicResource B.TextMuted}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="UpToDate">
+                                                    <Setter Property="Text" Value="&#xE73E;" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource B.Success}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="Available">
+                                                    <Setter Property="Text" Value="&#xE896;" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource B.Accent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="Downloading">
+                                                    <Setter Property="Text" Value="&#xE896;" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource B.Accent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="Failed">
+                                                    <Setter Property="Text" Value="&#xE783;" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource B.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Updates.Status}" TextWrapping="Wrap" Foreground="{DynamicResource B.Text}"
+                                               Visibility="{Binding Updates.Status, Converter={StaticResource NullVis}}" />
+                                    <TextBlock Text="Updates come from the project's GitHub releases." TextWrapping="Wrap" Foreground="{DynamicResource B.Text}"
+                                               Visibility="{Binding Updates.Status, Converter={StaticResource NullVisInv}}" />
+                                    <TextBlock Text="{Binding LastCheckedText}" Style="{StaticResource T.Faint}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- a newer version -->
+                        <StackPanel Margin="0,18,0,0" Visibility="{Binding Updates.Available, Converter={StaticResource NullVis}}">
+                            <TextBlock Style="{StaticResource T.H3}">
+                                <Run Text="What's new in " /><Run Text="{Binding Updates.Available.VersionText, Mode=OneWay}" />
+                            </TextBlock>
+                            <Border BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,10,0,14" MaxHeight="300"
+                                    Visibility="{Binding Updates.Available.Notes, Converter={StaticResource NullVis}}">
+                                <i:MarkdownView Markdown="{Binding Updates.Available.Notes}" />
+                            </Border>
+                            <StackPanel Margin="0,0,0,14" Visibility="{Binding Updates.IsDownloading, Converter={StaticResource BoolVis}}">
+                                <ProgressBar Value="{Binding Updates.Progress, Mode=OneWay}" Maximum="1" />
+                                <TextBlock Text="{Binding Updates.Progress, StringFormat={}{0:P0}}" Style="{StaticResource T.Faint}" Margin="0,6,0,0" />
+                            </StackPanel>
+                            <WrapPanel>
+                                <Button Style="{StaticResource Btn.Primary}" Command="{Binding InstallUpdateCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding Updates.CanInstall, Converter={StaticResource BoolVis}}">
+                                    <TextBlock><Run Text="Install " /><Run Text="{Binding Updates.Available.VersionText, Mode=OneWay}" /><Run Text=" and restart" /></TextBlock>
+                                </Button>
+                                <Button Content="Cancel" Command="{Binding CancelUpdateCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding Updates.IsDownloading, Converter={StaticResource BoolVis}}" />
+                                <Button Content="Release page" Command="{Binding OpenReleasePageCommand}" Margin="0,0,8,6" />
+                                <Button Style="{StaticResource Btn.Ghost}" Content="Skip this version" Command="{Binding SkipUpdateCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding Updates.CanInstall, Converter={StaticResource BoolVis}}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Updates.CannotSelfUpdateReason}" Style="{StaticResource Help}" Margin="0,6,0,0"
+                                       Visibility="{Binding Updates.CannotSelfUpdateReason, Converter={StaticResource NullVis}}" />
+                        </StackPanel>
+
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CheckForUpdates}" Margin="0,18,0,10" HorizontalAlignment="Left">
+                            <TextBlock Text="Check for updates once a day" />
+                        </CheckBox>
+                        <TextBlock Style="{StaticResource T.Faint}" TextWrapping="Wrap"
+                                   Text="An update replaces only BuildLedger.exe. Data, Vault and Backups stay where they are. The database is backed up before every update, and if a new version changes its format, it upgrades it on first start and keeps a copy of the old one." />
+                        <Button Style="{StaticResource Btn.Link}" Content="All releases" Command="{Binding OpenAllReleasesCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <TextBlock Text="Keyboard shortcuts" Style="{StaticResource GroupTitle}" Margin="0,0,0,14" />
+                        <ItemsControl ItemsSource="{Binding Shortcuts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ShortcutInfo}">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource Kbd}" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Keys}" FontSize="12" FontFamily="{StaticResource F.Mono}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{Binding Action}" Foreground="{DynamicResource B.TextMuted}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

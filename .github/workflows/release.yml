@@ -1,0 +1,55 @@
+name: Release
+
+# Pushing a version tag (./release.ps1 0.2.0 -Push does it) builds the portable exes and publishes
+# them as a GitHub release. Every copy of Build Ledger finds it through its update check.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Check the tag matches Directory.Build.props
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $declared = (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText.Trim()
+          if ("v$declared" -ne $env:TAG) { throw "Tag $env:TAG doesn't match <Version>$declared</Version> in Directory.Build.props." }
+
+      - name: Test
+        run: dotnet test BuildLedger.sln -c Release
+
+      - name: Build BuildLedger.exe, BuildLedger-fd.exe and SHA256SUMS.txt
+        shell: pwsh
+        run: ./publish.ps1 -Release
+
+      - name: Write the release notes from CHANGELOG.md
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ./build/release-notes.ps1 -Version ($env:TAG.TrimStart('v')) -Output artifacts/release-notes.md
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG `
+            artifacts/release/BuildLedger.exe `
+            artifacts/release/BuildLedger-fd.exe `
+            artifacts/release/SHA256SUMS.txt `
+            --title "Build Ledger $($env:TAG.TrimStart('v'))" `
+            --notes-file artifacts/release-notes.md `
+            --verify-tag
