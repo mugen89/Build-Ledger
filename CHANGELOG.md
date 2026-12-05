@@ -4,6 +4,8 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - **Sections of your own** in a project, such as Scenes, Quests or Factions. Click *Add section* in the sidebar, the *+ Section* button on the project page or the card at the end of the overview:
