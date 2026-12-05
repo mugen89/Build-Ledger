@@ -39,6 +39,19 @@ public sealed class AppSettings
     public bool AnimaticCaptions { get; set; } = true;
     /// <summary>After renaming an entry, offer to rename plain-text mentions too.</summary>
     public bool ReviewRenameReferences { get; set; } = true;
+    /// <summary>
+    /// Quiet deleting: no "are you sure?" for deletes that can be undone and no "Deleted…" notes.
+    /// Ctrl+Z still brings back the last thing deleted.
+    /// </summary>
+    public bool QuietDeletes { get; set; }
+    /// <summary>Folded sections of the Scrambles ("*" = Unsorted).</summary>
+    public List<string> CollapsedScrapSections { get; set; } = [];
+    /// <summary>Reference windows (pictures pulled out of the app) stay on top of other windows.</summary>
+    public bool ReferenceOnTop { get; set; } = true;
+    /// <summary>Reference windows show a strip of the other pictures to switch between.</summary>
+    public bool ReferenceStrip { get; set; } = true;
+    /// <summary>Where the last reference window was (new ones open there).</summary>
+    public WindowPlacement? ReferenceWindow { get; set; }
 
     // Identity & formats (used by stamps and file naming)
     public string UserName { get; set; } = Environment.UserName;

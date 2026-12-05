@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using BuildLedger.App.Infrastructure;
 using BuildLedger.App.Services;
@@ -57,6 +58,18 @@ public partial class ScramblesView : UserControl
         return Shell.HasDroppableData(e.Data) || HasText(e.Data) ? 2 : 0;
     }
 
+    /// <summary>The section under the pointer: its header, or one of its scraps ("" = Unsorted).</summary>
+    static string SectionAt(DragEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d is FrameworkElement { DataContext: ScrapSectionRow row }) return row.Name;
+            if (d is FrameworkElement { DataContext: ScrapItem s }) return s.Section;
+            if (d is ScramblesView) break;
+        }
+        return "";
+    }
+
     void OnDragOver(object sender, DragEventArgs e)
     {
         if (e.Handled) return;
@@ -70,7 +83,9 @@ public partial class ScramblesView : UserControl
         }
         e.Effects = DragDropEffects.Copy;
         _leaveTimer.Stop();
-        Vm!.IsDropOver = true;
+        var section = Vm!.HasSections ? SectionAt(e) : "";
+        Vm.DropLabel = section.Length == 0 ? (Vm.HasSections ? "Drop into the Scrambles (unsorted)" : "Drop into the Scrambles") : $"Drop into \u201c{section}\u201d";
+        Vm.IsDropOver = true;
     }
 
     async void OnDrop(object sender, DragEventArgs e)
@@ -81,9 +96,10 @@ public partial class ScramblesView : UserControl
         if (e.Handled) return;
         var kind = Classify(e);
         e.Handled = true;
+        var section = vm.HasSections ? SectionAt(e) : "";
         if (kind == 1)
         {
-            vm.AcceptItem(e.Data.GetData(DragReorder.Format));
+            vm.AcceptItem(e.Data.GetData(DragReorder.Format), section);
             return;
         }
         if (kind != 2) return;
@@ -91,8 +107,8 @@ public partial class ScramblesView : UserControl
         {
             var text = ReadText(e.Data);
             var paths = Shell.HasDroppableData(e.Data) ? await Shell.ResolveDropAsync(e.Data) : [];
-            if (paths.Count > 0) await vm.AcceptFilesAsync(paths);
-            else if (!string.IsNullOrWhiteSpace(text)) vm.AddSnippet(text);
+            if (paths.Count > 0) await vm.AcceptFilesAsync(paths, section);
+            else if (!string.IsNullOrWhiteSpace(text)) vm.AddSnippet(text, section: section);
             else AppServices.Toasts.Warn("Nothing usable was dropped.");
         }
         catch (Exception ex)

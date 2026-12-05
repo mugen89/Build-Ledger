@@ -399,12 +399,29 @@ public sealed partial class Ledger
         var ext = Path.GetExtension(path);
         var stem = newName.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? newName[..^ext.Length] : newName;
         var fileName = Vault.UniqueFileName(dir, Vault.SafeName(stem, 120) + ext, allowSameAs: path);
+        if (string.Equals(fileName, Path.GetFileName(path), StringComparison.Ordinal)) return fileName;
         Vault.MoveFile(path, Path.Combine(dir, fileName));
+        var oldRel = a.FileRel;
         a.FileRel = Vault.ReplaceLastSegment(a.FileRel, fileName);
         UpdateAssetRow(a);
+        RewriteFileReferences(a, oldRel);
         TouchOwnerMirror(a);
         Raise(ChangeKind.Assets, a.EntryId ?? a.ProjectId);
         return fileName;
+    }
+
+    /// <summary>After a rename, the owner entry's notes keep showing the picture: its embeds and links follow the new name.</summary>
+    void RewriteFileReferences(Asset a, string oldRel)
+    {
+        if (a.EntryId == null || GetEntry(a.EntryId) is not { IsDiscarded: false } e) return;
+        var body = WikiLinks.RenameFile(e.Body, oldRel, a.FileRel, out int replaced);
+        if (replaced == 0) return;
+        e.Body = body;
+        try { SaveEntry(e); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Rename: could not update the notes of {e.Title}: {ex.Message}");
+        }
     }
 
     /// <summary>Renames a file using a token pattern such as "{entry}_{date}_{n:00}".</summary>

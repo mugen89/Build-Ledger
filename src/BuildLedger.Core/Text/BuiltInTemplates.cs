@@ -82,7 +82,20 @@ public static class BuiltInTemplates
 
     public static IReadOnlyList<FieldTemplate> For(string kind)
     {
-        if (!ByKind.TryGetValue(kind, out var list)) return [];
+        if (!ByKind.TryGetValue(kind, out var list))
+        {
+            // A project's own section: its fields are its one built-in template.
+            var info = EntryKinds.Get(kind);
+            if (info.Id != kind || !info.IsCustom || info.Fields is not { Count: > 0 } fields) return [];
+            return
+            [
+                new FieldTemplate
+                {
+                    Id = $"builtin:{kind}:0", Kind = kind, Name = info.Singular, SortOrder = 0, IsBuiltIn = true,
+                    FieldsJson = Json.Write(fields.Select(f => new FieldDef(f.Label, f.IsMultiline)).ToList()),
+                },
+            ];
+        }
         return list.Select((t, i) => new FieldTemplate
         {
             Id = $"builtin:{kind}:{i}",
@@ -94,10 +107,13 @@ public static class BuiltInTemplates
         }).ToList();
     }
 
-    public static IReadOnlyList<FieldDef> DefaultFields(string kind) =>
-        ByKind.TryGetValue(kind, out var list) && list.Length > 0
-            ? list[0].Fields.Select(f => new FieldDef(f.Label, f.IsMultiline)).ToList()
-            : [];
+    public static IReadOnlyList<FieldDef> DefaultFields(string kind)
+    {
+        if (ByKind.TryGetValue(kind, out var list))
+            return list.Length > 0 ? list[0].Fields.Select(f => new FieldDef(f.Label, f.IsMultiline)).ToList() : [];
+        var info = EntryKinds.Get(kind);
+        return info.Id == kind && info.Fields != null ? info.Fields.Select(f => new FieldDef(f.Label, f.IsMultiline)).ToList() : [];
+    }
 
     public static IReadOnlyList<FieldDef> Parse(FieldTemplate t) =>
         Json.ReadOrNew<List<FieldDef>>(t.FieldsJson);

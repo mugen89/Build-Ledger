@@ -29,6 +29,7 @@ public static class MarkdownMirror
         sb.AppendLine("---");
         Yaml(sb, "id", e.Id);
         Yaml(sb, "kind", e.Kind);
+        if (kind.IsCustom) Yaml(sb, "section", kind.Plural);
         Yaml(sb, "title", e.Title);
         Yaml(sb, "status", Statuses.Get(e.Status).Name);
         if (d.Project != null) Yaml(sb, "project", d.Project.Name);
@@ -166,7 +167,7 @@ public static class MarkdownMirror
         sb.AppendLine();
         sb.AppendLine($"# {p.Name}");
         if (!string.IsNullOrWhiteSpace(p.Description)) sb.AppendLine().AppendLine(p.Description.TrimEnd());
-        foreach (var kind in EntryKinds.All)
+        foreach (var kind in EntryKinds.ForProject(p.Id))
         {
             var list = entries.Where(e => e.Kind == kind.Id && !e.IsDiscarded).OrderBy(e => e.SortOrder).ToList();
             if (list.Count == 0) continue;

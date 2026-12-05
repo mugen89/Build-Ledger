@@ -297,6 +297,13 @@
                             </StackPanel>
                             <TextBox Grid.Column="1" Text="{Binding RevisionIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalAlignment="Center" />
                         </Grid>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MainVm.QuietDeletes}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Quiet deleting" />
+                                <TextBlock Text="No &#x201C;are you sure?&#x201D; and no &#x201C;Deleted&#x201D; notes when you delete things that go to Discards. Ctrl+Z still brings back the last one. Also the moon next to Discards in the sidebar."
+                                           Style="{StaticResource T.Faint}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </CheckBox>
                         <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ConfirmPermanentDelete}" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Ask before deleting forever" />

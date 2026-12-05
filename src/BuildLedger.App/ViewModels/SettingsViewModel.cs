@@ -202,6 +202,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     partial void OnRevisionIntervalMinutesChanged(int value) { Settings.RevisionIntervalMinutes = Math.Clamp(value, 0, 1440); Changed(); }
     partial void OnConfirmPermanentDeleteChanged(bool value) { Settings.ConfirmPermanentDelete = value; Changed(); }
 
+    /// <summary>For switches that live on the main view model (quiet deleting).</summary>
+    public MainViewModel MainVm => AppServices.Main;
+
     static bool IsValidFormat(string f)
     {
         if (string.IsNullOrWhiteSpace(f)) return false;

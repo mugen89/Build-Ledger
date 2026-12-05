@@ -18,6 +18,8 @@
                         </Border>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8F4;" Command="{Binding NewSectionCommand}"
+                                ToolTip="New section: a folder of the pile, to keep scraps sorted (poses, palettes, ideas…)" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8E5;" Command="{Binding AddFilesCommand}" ToolTip="Add files" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE77F;" Command="{Binding PasteCommand}" ToolTip="Paste an image, files or text" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenFolderCommand}" ToolTip="Open the Scrambles folder" />
@@ -47,8 +49,51 @@
                     <!-- pile -->
                     <ScrollViewer Style="{StaticResource PageScroll}" Padding="12,0,12,4" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
                         <StackPanel>
-                            <ItemsControl x:Name="Pile" ItemsSource="{Binding Items}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.DragOut="True">
-                                <ItemsControl.ItemTemplate>
+                            <ItemsControl x:Name="Pile" ItemsSource="{Binding Rows}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.DragOut="True">
+                                <ItemsControl.Resources>
+                                    <!-- a section: click to fold, drag to reorder, drop scraps / files / text on it to put them there -->
+                                    <DataTemplate DataType="{x:Type vm:ScrapSectionRow}">
+                                        <Grid x:Name="root" Margin="0,2,0,6" Background="Transparent" i:ItemDrop.Command="{Binding AcceptCommand}" i:MenuBehavior.Source="{Binding}">
+                                            <Border x:Name="bg" CornerRadius="8" Background="Transparent" />
+                                            <DockPanel>
+                                                <Button x:Name="more" DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE712;" Visibility="Hidden" VerticalAlignment="Center"
+                                                        ToolTip="Section options" i:MenuBehavior.Source="{Binding}" i:MenuBehavior.OpenOnClick="True" />
+                                                <Button Style="{StaticResource Btn.Bare}" Command="{Binding Owner.ToggleSectionCommand}" CommandParameter="{Binding}" Focusable="False"
+                                                        HorizontalContentAlignment="Stretch" Padding="4,6" ToolTip="Click to fold or unfold · drag it to reorder · drop scraps or files on it to put them here"
+                                                        ToolTipService.InitialShowDelay="900">
+                                                    <DockPanel>
+                                                        <TextBlock x:Name="chevron" Style="{StaticResource T.Icon}" FontSize="8.5" Text="&#xE70D;" Foreground="{DynamicResource B.TextFaint}"
+                                                                   Margin="3,0,8,0" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="glyph" Style="{StaticResource T.Icon}" FontSize="12.5" Text="&#xE8B7;" Foreground="{DynamicResource B.Accent}"
+                                                                   Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                        <Border DockPanel.Dock="Right" Background="{DynamicResource B.Control}" CornerRadius="7" Padding="6,0" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Count}" FontSize="10.5" Foreground="{DynamicResource B.TextMuted}" />
+                                                        </Border>
+                                                        <TextBlock x:Name="title" Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </Button>
+                                            </DockPanel>
+                                            <Border x:Name="drop" CornerRadius="8" BorderThickness="1.5" BorderBrush="{DynamicResource B.Accent}" Background="{DynamicResource B.AccentSofter}"
+                                                    IsHitTestVisible="False" Visibility="Collapsed" />
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                                                <Setter TargetName="chevron" Property="Text" Value="&#xE76C;" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLoose}" Value="True">
+                                                <Setter TargetName="glyph" Property="Text" Value="&#xE7B8;" />
+                                                <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource B.TextMuted}" />
+                                                <Setter TargetName="title" Property="Foreground" Value="{DynamicResource B.TextMuted}" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="root" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="more" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="bg" Property="Background" Value="{DynamicResource B.Control}" />
+                                            </Trigger>
+                                            <Trigger SourceName="root" Property="i:ItemDrop.IsOver" Value="True">
+                                                <Setter TargetName="drop" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
                                     <DataTemplate DataType="{x:Type vm:ScrapItem}">
                                         <Grid x:Name="root" Margin="0,0,0,8">
                                             <Button x:Name="card" Style="{StaticResource Btn.Card}" Command="{Binding DataContext.OpenCommand, ElementName=Self}" CommandParameter="{Binding}"
@@ -112,10 +157,12 @@
                                             </Trigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
+                                </ItemsControl.Resources>
                             </ItemsControl>
                             <TextBlock Style="{StaticResource T.Muted}" Text="Nothing matches." Margin="2,4,0,0"
-                                       Visibility="{Binding Items.Count, Converter={StaticResource ZeroVis}}" />
+                                       Visibility="{Binding NoMatches, Converter={StaticResource BoolVis}}" />
+                            <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="4,2,4,8" Text="Drop scraps, files or text on a section to put them there."
+                                       Visibility="{Binding Count, Converter={StaticResource ZeroVis}}" />
                         </StackPanel>
                     </ScrollViewer>
 
@@ -144,7 +191,7 @@
                                Fill="{DynamicResource B.AccentSofter}" />
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                         <TextBlock Style="{StaticResource T.Icon}" FontSize="26" Text="&#xE7B8;" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" />
-                        <TextBlock Text="Drop into the Scrambles" Style="{StaticResource T.H3}" Margin="0,10,0,0" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding DropLabel}" Style="{StaticResource T.H3}" Margin="16,10,16,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </Border>

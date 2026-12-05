@@ -115,7 +115,7 @@ public sealed partial class Ledger
     public Entry CreateEntry(string? projectId, string kind, string? title, string? parentId = null,
         string? body = null, IEnumerable<FieldDef>? fields = null, bool applyDefaultTemplate = true)
     {
-        if (!EntryKinds.IsValid(kind)) kind = EntryKinds.Note;
+        kind = EntryKinds.FitFor(kind, projectId);
         var info = EntryKinds.Get(kind);
         var project = projectId != null ? GetProject(projectId) ?? throw new InvalidOperationException("Project not found.") : null;
         var now = Now();
@@ -430,6 +430,8 @@ public sealed partial class Ledger
     {
         if (e.IsDiscarded) throw new InvalidOperationException("Restore the entry before moving it.");
         if (!EntryKinds.IsValid(targetKind)) targetKind = e.Kind;
+        // A project's own section does not travel to another project: the entry becomes a note there.
+        targetKind = EntryKinds.FitFor(targetKind, targetProjectId);
         var target = targetProjectId != null ? GetProject(targetProjectId) ?? throw new InvalidOperationException("Project not found.") : null;
         var oldProjectId = e.ProjectId;
         var oldDir = EntryDir(e);

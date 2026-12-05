@@ -12,6 +12,7 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 
 **Projects and sections**
 - Every project has sections for Characters, Props, Locations, Narrative, Storyboards, Styles, Prompts and Notes, plus a project-wide **Files** area, a **Story** outline and **Boards**.
+- **Add sections of your own**, such as Scenes, Quests or Factions: start from a ready-made one or one from another project, then pick its icon and color, the parts its entries have (details sheet, notes, gallery, storyboard, AI prompts, history) and its own fields.
 - An **Inbox** holds loose thoughts. Capture from Home or the Inbox (Ctrl+Shift+N), then move them into a project when they're ready.
 - Entries are ordered by **drag and drop**. Each one also has a status (Idea → Draft → In progress → Review → Done), a 5-star rating, tags and pinning.
 
@@ -20,7 +21,9 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 - **Gallery** with collections (Art, References, Sketches…):
   - Drag files in from Explorer or a browser, or paste with Ctrl+V.
   - Drag to reorder, or drag a file out to Explorer.
-  - Pick a cover image and add captions.
+  - Select pictures with a click, Ctrl/Shift+click, a dragged box or Ctrl+A, then move, rename (F2), copy or delete (Del) them together. Double-click opens one.
+  - Move pictures between tabs and folders by dragging them onto a tab or folder.
+  - Pick a cover image and add captions. The picture on top of an entry is one click (or a drop) away from being swapped.
 - **Folders** inside a gallery (for example *Scenes / Act I*): nest, rename and move them, and open any of them in Explorer.
 - **Notes** in Markdown with Write / Split / Preview modes and checklists.
 - **History**: automatic snapshots that you can restore at any time.
@@ -47,6 +50,8 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 
 **Images**
 - Lightbox viewer with a filmstrip.
+- **Reference windows**: pull pictures, or an entry's sheet, out of the app into a window that stays on top of other apps. Click a picture's pull-out button, press P, or drag it out onto the desktop. Flip it, grey it out, zoom, or make it see-through.
+- **Rename** pictures and files in place (F2); notes that embed them follow the new name.
 - Built-in **image editor**:
   - Crop with aspect presets (1:1, 4:5, 2:3, 16:9…), rotate and flip.
   - Adjust exposure, brightness, contrast, saturation, warmth and vignette, or apply a filter.
@@ -61,11 +66,12 @@ Windows desktop app (WPF, .NET 9). Everything lives next to the exe, so the whol
 **Tags, stamps and housekeeping**
 - `#tags` work across projects, entries and files. Rename, recolor or merge them.
 - **Stamps** are customizable rubber stamps for entries and files: *Approved · 2026-12-05*, *Final*, *AI · {date}*, *Draft #{n}*… Tokens: `{date}` `{time}` `{datetime}` `{year}` `{month}` `{day}` `{weekday}` `{week}` `{user}` `{project}` `{entry}` `{kind}` `{file}` `{collection}` `{n}` `{rand}`.
-- **Discards**: nothing is deleted right away. Discarded entries, files and projects wait in Discards (their files move to `Vault\_Discards`) until you restore them or delete them for good (they go to the Recycle Bin).
+- **Discards**: nothing is deleted right away. Discarded entries, files and projects wait in Discards (their files move to `Vault\_Discards`) until you restore them or delete them for good (they go to the Recycle Bin). Ctrl+Z brings back the last thing deleted.
+- **Quiet deleting** (the moon next to Discards) skips the "are you sure?" questions and "Deleted" notes while you clean up.
 - Imported files can be **renamed automatically** with the same tokens, e.g. `{entry}_{date}_{n:000}`.
 
 **Quality of life**
-- **Scrambles** (Ctrl+Shift+S): a scratch drawer on every page for loose ideas, snippets and files (kept in `Vault\_Scrambles`). Drag things out of it onto entries, galleries, boards, storyboards or story lanes.
+- **Scrambles** (Ctrl+Shift+S): a scratch drawer on every page for loose ideas, snippets and files (kept in `Vault\_Scrambles`), grouped into sections you make. Drag things out of it onto entries, galleries, boards, storyboards or story lanes.
 - **Command palette** (Ctrl+K): search everything, run commands, or create an entry by typing a name that doesn't exist yet.
 - Back and forward history (Alt+←/→), project shortcuts (Ctrl+1…9), and recent and pinned items on Home.
 - **11 themes**, from deep greens to pure black, plus light, neon and calm ones. You can also override the accent color and set the interface scale, writing font and size, or add your own themes as JSON.
@@ -163,8 +169,11 @@ The output goes to `artifacts\`. Copy `BuildLedger.exe` to any writable folder a
 | Ctrl+1…9 | Jump to project 1…9 |
 | Ctrl+\\ | Toggle the sidebar |
 | Ctrl+Shift+S | Show or hide the Scrambles |
+| Ctrl+Z | Bring back the last thing deleted |
 | Ctrl+, | Settings |
-| ← → E I Del | Lightbox: browse, edit, info, discard |
+| Ctrl+A Del F2 Enter P Esc | Gallery: select all, delete, rename, open, pull out, clear the selection |
+| ← → E I Del F2 P | Lightbox: browse, edit, info, discard, rename, pull out |
+| ← → F G T B S Ctrl+W | Reference window: browse, flip, grey, on top, strip, sheet, close |
 | Ctrl+Z / Ctrl+S / Enter | Image editor: undo, save copy, apply crop |
 | Space ← → Home C R | Animatic: play / pause, step, restart, captions, loop |
 | Esc | Close dialogs and overlays |

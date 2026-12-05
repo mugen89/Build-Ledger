@@ -50,6 +50,9 @@ public sealed partial class ConfirmDialog : DialogViewModel
     public override string Title => _title;
     public override string ConfirmText => _confirm;
     public override bool IsDanger => _danger;
+    /// <summary>Shows "Don't ask again" (turns quiet deleting on).</summary>
+    public bool OffersQuiet { get; init; }
+    [ObservableProperty] bool quiet;
 }
 
 public sealed partial class PromptDialog : DialogViewModel
@@ -102,6 +105,19 @@ public sealed partial class DialogService : ObservableObject
 
     public Task<bool> ConfirmAsync(string title, string message, string confirm = "OK", bool danger = false) =>
         ShowAsync(new ConfirmDialog(title, message, confirm, danger));
+
+    /// <summary>
+    /// "Are you sure?" before a delete that can be undone. With quiet deleting on it is skipped;
+    /// otherwise the dialog offers to turn quiet deleting on.
+    /// </summary>
+    public async Task<bool> ConfirmDeleteAsync(string title, string message, string confirm = "Delete")
+    {
+        if (AppServices.Settings.QuietDeletes) return true;
+        var d = new ConfirmDialog(title, message, confirm, danger: true) { OffersQuiet = true };
+        if (!await ShowAsync(d)) return false;
+        if (d.Quiet) AppServices.Main.QuietDeletes = true;
+        return true;
+    }
 
     public async Task<string?> PromptAsync(string title, string label, string initial = "", string? placeholder = null,
         string confirm = "Save", bool multiline = false, Func<string, string?>? validator = null)

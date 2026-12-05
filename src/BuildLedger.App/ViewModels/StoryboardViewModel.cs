@@ -323,14 +323,24 @@ public sealed partial class StoryboardViewModel : ObservableObject
         int at = Math.Clamp(index ?? Panels.Count, 0, Panels.Count);
         switch (item)
         {
-            case AssetItem a when a.Asset.EntryId == Entry.Id:
+            case AssetItem a when a.Group.All(x => x.Asset.EntryId == Entry.Id):
             {
-                StoryPanel? p = null;
-                if (AppServices.Try(() => p = Ledger.AddPanel(Entry.Id, at, a.Id), "Could not add a panel")) AfterAdd(p?.Id);
+                // A selection becomes one panel per picture, in the order they were shown.
+                string? first = null;
+                int added = 0;
+                foreach (var picture in a.Group.Where(x => x.IsImage && x.Exists))
+                {
+                    StoryPanel? p = null;
+                    if (!AppServices.Try(() => p = Ledger.AddPanel(Entry.Id, at + added, picture.Id), "Could not add a panel")) break;
+                    first ??= p?.Id;
+                    added++;
+                }
+                if (added > 0) AfterAdd(first);
+                if (added > 1) Toasts.Success($"Added {added} panels");
                 break;
             }
             case AssetItem a:
-                await AcceptFilesAsync([a.Path], at);
+                await AcceptFilesAsync(a.Group.Where(x => x.IsImage && x.Exists).Select(x => x.Path).ToList(), at);
                 break;
             case ScrapItem s when s.IsImage:
             {
@@ -437,7 +447,7 @@ public sealed partial class StoryboardViewModel : ObservableObject
         var backup = removed;
         if (Selected == p) Selected = null;
         Reload(force: true);
-        Toasts.Undoable($"Deleted panel {p.Number}", () =>
+        Toasts.Deleted($"Deleted panel {p.Number}", () =>
         {
             if (AppServices.Try(() => Ledger.RestorePanel(backup), "Could not bring the panel back")) Reload(force: true);
         });

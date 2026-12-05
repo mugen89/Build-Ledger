@@ -198,6 +198,7 @@ public partial class MainWindow : Window
 
         if (key == Key.Escape)
         {
+            if (InlineEdit.IsInlineEditor(Keyboard.FocusedElement)) return; // the name box cancels itself
             if (_vm.CloseTopOverlay()) e.Handled = true;
             else if (IsTyping) { Keyboard.ClearFocus(); Focus(); e.Handled = true; }
             return;
@@ -242,14 +243,17 @@ public partial class MainWindow : Window
 
         if (_vm.Lightbox is { } lb)
         {
+            if (IsTyping) return; // renaming the picture
             switch (key)
             {
+                case Key.F2: lb.BeginRenameCommand.Execute(null); break;
                 case Key.Left or Key.Up or Key.PageUp: lb.PrevCommand.Execute(null); break;
                 case Key.Right or Key.Down or Key.PageDown or Key.Space: lb.NextCommand.Execute(null); break;
                 case Key.E: lb.EditCommand.Execute(null); break;
                 case Key.I: lb.ToggleInfoCommand.Execute(null); break;
                 case Key.D0 or Key.NumPad0 or Key.Z: lb.ToggleActualSizeCommand.Execute(null); break;
                 case Key.Delete: lb.DiscardCommand.Execute(null); break;
+                case Key.P: lb.PullOutCommand.Execute(null); break;
                 case Key.C when ctrl: lb.CopyCommand.Execute(null); break;
                 default: return;
             }
@@ -264,6 +268,10 @@ public partial class MainWindow : Window
         if (!ctrl) return;
         switch (key)
         {
+            case Key.Z when !shift && !IsTyping:
+                // Brings back the last thing deleted (also when quiet deleting hid the note).
+                if (!AppServices.Toasts.UndoLastDelete()) return;
+                break;
             case Key.K:
             case Key.P when !shift:
                 _vm.OpenPaletteCommand.Execute(null);

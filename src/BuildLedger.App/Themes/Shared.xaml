@@ -204,7 +204,16 @@
     <!-- ================================================================== -->
 
     <DataTemplate DataType="{x:Type svc:ConfirmDialog}">
-        <TextBlock Text="{Binding Message}" Style="{StaticResource T.Body}" Foreground="{DynamicResource B.TextMuted}" LineHeight="20" />
+        <StackPanel>
+            <TextBlock Text="{Binding Message}" Style="{StaticResource T.Body}" Foreground="{DynamicResource B.TextMuted}" LineHeight="20" />
+            <CheckBox IsChecked="{Binding Quiet}" Margin="0,16,0,0" Visibility="{Binding OffersQuiet, Converter={StaticResource BoolVis}}">
+                <StackPanel>
+                    <TextBlock Text="Don't ask again (quiet deleting)" />
+                    <TextBlock Text="No questions or notes when you delete. Ctrl+Z still undoes the last delete; the moon next to Discards turns this off again."
+                               Style="{StaticResource T.Faint}" TextWrapping="Wrap" MaxWidth="400" />
+                </StackPanel>
+            </CheckBox>
+        </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type svc:PromptDialog}">
@@ -257,6 +266,9 @@
     <ItemsPanelTemplate x:Key="Panel.KindRow">
         <UniformGrid Rows="1" />
     </ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="Panel.KindGrid">
+        <UniformGrid Columns="8" />
+    </ItemsPanelTemplate>
     <ItemsPanelTemplate x:Key="Panel.Row">
         <StackPanel Orientation="Horizontal" />
     </ItemsPanelTemplate>
@@ -292,7 +304,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="bd" Height="62" Margin="0,0,6,0" CornerRadius="10" BorderThickness="1.5"
+                    <Border x:Name="bd" Height="62" Margin="0,0,6,6" CornerRadius="10" BorderThickness="1.5"
                             BorderBrush="{DynamicResource B.Border}" Background="{DynamicResource B.Control}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -338,8 +350,8 @@
         <StackPanel>
             <TextBlock Text="WHAT ARE YOU CREATING?" Style="{StaticResource T.Caption}" />
             <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" ItemContainerStyle="{StaticResource KindPick.Item}"
-                     ItemsPanel="{StaticResource Panel.KindRow}" ItemTemplate="{StaticResource Tmpl.KindPick}" Margin="0,0,-6,0" />
-            <TextBlock Text="TITLE" Style="{StaticResource T.Caption}" Margin="0,10,0,6" />
+                     ItemsPanel="{StaticResource Panel.KindGrid}" ItemTemplate="{StaticResource Tmpl.KindPick}" Margin="0,0,-6,0" />
+            <TextBlock Text="TITLE" Style="{StaticResource T.Caption}" Margin="0,4,0,6" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -374,8 +386,8 @@
             <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" ItemTemplate="{StaticResource Tmpl.OptionWithGlyph}" />
             <TextBlock Text="SECTION" Style="{StaticResource T.Caption}" Margin="0,14,0,6" />
             <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" ItemContainerStyle="{StaticResource KindPick.Item}"
-                     ItemsPanel="{StaticResource Panel.KindRow}" ItemTemplate="{StaticResource Tmpl.KindPick}" Margin="0,0,-6,0" />
-            <TextBlock Style="{StaticResource T.Faint}" TextWrapping="Wrap" Margin="0,8,0,0"
+                     ItemsPanel="{StaticResource Panel.KindGrid}" ItemTemplate="{StaticResource Tmpl.KindPick}" Margin="0,0,-6,0" />
+            <TextBlock Style="{StaticResource T.Faint}" TextWrapping="Wrap" Margin="0,2,0,0"
                        Text="The entry's folder and files move with it; [[links]] keep working." />
         </StackPanel>
     </DataTemplate>
@@ -501,6 +513,109 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- A project's own section: name, icon, color, the parts of its entries, its fields -->
+    <DataTemplate DataType="{x:Type vm:SectionEditorDialog}">
+        <StackPanel>
+            <StackPanel Margin="0,0,0,14" Visibility="{Binding HasStarts, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="START FROM" Style="{StaticResource T.Caption}" />
+                <ItemsControl ItemsSource="{Binding Starts}" ItemsPanel="{StaticResource Panel.Wrap}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SectionStart}">
+                            <Button Style="{StaticResource Btn.Chip}" Margin="0,0,6,6" Command="{Binding Apply}" ToolTip="{Binding Hint}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="11.5" Text="{Binding Glyph}" Margin="0,0,6,0"
+                                               Foreground="{Binding Color, Converter={StaticResource HexBrush}}" />
+                                    <TextBlock Text="{Binding Label}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Text="A ready-made section (or one of your other projects) fills in everything below; change what you like." />
+            </StackPanel>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="NAME" Style="{StaticResource T.Caption}" />
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="e.g. Scenes" FontSize="15"
+                             i:InputBehavior.FocusOnLoad="True" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="ONE ENTRY IS A…" Style="{StaticResource T.Caption}" />
+                    <TextBox Text="{Binding Singular, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="e.g. Scene" FontSize="15" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="DESCRIPTION" Style="{StaticResource T.Caption}" Margin="0,12,0,6" />
+            <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="What goes here (shown on the project overview)" />
+
+            <TextBlock Text="ICON" Style="{StaticResource T.Caption}" Margin="0,12,0,6" />
+            <ListBox ItemsSource="{Binding Glyphs}" SelectedItem="{Binding Glyph}" ItemContainerStyle="{StaticResource Swatch.Item}"
+                     ItemsPanel="{StaticResource Panel.Wrap}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="14" Text="{Binding}"
+                                   Foreground="{Binding DataContext.Color, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource HexBrush}}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="COLOR" Style="{StaticResource T.Caption}" Margin="0,8,0,6" />
+            <ListBox ItemsSource="{Binding Colors}" SelectedItem="{Binding Color}" ItemContainerStyle="{StaticResource Swatch.Item}"
+                     ItemsPanel="{StaticResource Panel.Wrap}" ItemTemplate="{StaticResource Tmpl.ColorDot}" />
+
+            <TextBlock Text="ITS ENTRIES HAVE" Style="{StaticResource T.Caption}" Margin="0,12,0,6" />
+            <ItemsControl ItemsSource="{Binding Parts}" ItemsPanel="{StaticResource Panel.Wrap}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SectionPartRow}">
+                        <ToggleButton Style="{StaticResource Toggle.Chip}" IsChecked="{Binding IsOn}" Margin="0,0,6,6" Padding="11,4" ToolTip="{Binding Hint}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="11.5" Text="{Binding Glyph}" Margin="0,0,7,0" />
+                                <TextBlock Text="{Binding Name}" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <DockPanel Margin="0,4,0,0">
+                <TextBlock Text="Opens on" Style="{StaticResource T.Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox ItemsSource="{Binding OpenParts}" SelectedItem="{Binding OpensOn}" DisplayMemberPath="Name" Width="170" HorizontalAlignment="Left" />
+            </DockPanel>
+
+            <TextBlock Text="FIELDS (THE DETAILS SHEET)" Style="{StaticResource T.Caption}" Margin="0,14,0,6" />
+            <ItemsControl ItemsSource="{Binding Fields}" i:DragReorder.Command="{Binding ReorderFieldsCommand}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SectionFieldRow}">
+                        <DockPanel Margin="0,0,0,6" Background="Transparent">
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE76F;" Foreground="{DynamicResource B.TextFaint}"
+                                       Margin="0,0,8,0" Cursor="SizeAll" ToolTip="Drag to reorder" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE711;" ToolTip="Remove the field"
+                                    Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsLong}" Content="Long text" Margin="10,0,8,0" VerticalAlignment="Center"
+                                      ToolTip="A big box for paragraphs (backstory, beats…)" />
+                            <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Field name, e.g. Location" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Style="{StaticResource Btn.Link}" HorizontalAlignment="Left" Command="{Binding AddFieldCommand}" Margin="0,2,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource T.Icon}" FontSize="10" Text="&#xE710;" Margin="0,0,7,0" />
+                    <TextBlock Text="Add a field" />
+                </StackPanel>
+            </Button>
+
+            <TextBlock Text="GALLERY FOLDERS" Style="{StaticResource T.Caption}" Margin="0,14,0,6" />
+            <TextBox Text="{Binding Folders, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="e.g. Art, References, Sketches (comma separated)" />
+            <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0"
+                       Text="Its entries live in a folder of their own inside the project folder. Deleting the section later keeps them, as notes." />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- Dialog chrome: title, body (by type), error, buttons -->
     <DataTemplate x:Key="Tmpl.DialogChrome" DataType="{x:Type svc:DialogViewModel}">
         <Border Width="{Binding Width}" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1"
@@ -541,13 +656,17 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="glyph" Style="{StaticResource T.Icon}" Text="{Binding Glyph}" Margin="0,0,10,0" Foreground="{DynamicResource B.Accent}" />
                 <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource B.Text}" FontSize="13" />
                 <Button Grid.Column="2" Style="{StaticResource Btn.Soft}" MinHeight="26" Padding="10,2" Margin="12,0,0,0" Content="{Binding ActionText}"
                         Visibility="{Binding HasAction, Converter={StaticResource BoolVis}}"
                         Command="{Binding RunCommand, Source={x:Static svc:AppServices.Toasts}}" CommandParameter="{Binding}" />
-                <Button Grid.Column="3" Style="{StaticResource Btn.IconSm}" Content="&#xE711;" Margin="6,0,0,0"
+                <Button Grid.Column="3" Style="{StaticResource Btn.IconSm}" Content="&#xE708;" Margin="6,0,0,0"
+                        ToolTip="Stop showing these: delete quietly (Ctrl+Z still undoes)" Visibility="{Binding CanMute, Converter={StaticResource BoolVis}}"
+                        Command="{Binding MuteCommand, Source={x:Static svc:AppServices.Toasts}}" CommandParameter="{Binding}" />
+                <Button Grid.Column="4" Style="{StaticResource Btn.IconSm}" Content="&#xE711;" Margin="2,0,0,0"
                         Command="{Binding DismissCommand, Source={x:Static svc:AppServices.Toasts}}" CommandParameter="{Binding}" />
             </Grid>
         </Border>

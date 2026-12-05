@@ -90,6 +90,55 @@ public static partial class WikiLinks
         return result;
     }
 
+    [GeneratedRegex(@"(?<head>!?\[[^\]\r\n]*\]\()(?<url>[^)\s]+)(?<tail>\))")]
+    private static partial Regex MarkdownLinkRegex();
+
+    /// <summary>
+    /// Rewrites embeds and links to a file that was renamed: <c>![[old.png]]</c>, <c>[[Art/old.png|alias]]</c> and
+    /// <c>![alt](Art/old%20name.png)</c>. A link keeps its form: a bare file name stays bare, a path stays a path.
+    /// </summary>
+    public static string RenameFile(string? text, string oldRel, string newRel, out int replaced)
+    {
+        replaced = 0;
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        oldRel = oldRel.Replace('\\', '/');
+        newRel = newRel.Replace('\\', '/');
+        var oldName = oldRel[(oldRel.LastIndexOf('/') + 1)..];
+        var newName = newRel[(newRel.LastIndexOf('/') + 1)..];
+        if (oldName.Length == 0 || newName.Length == 0) return text;
+
+        string? Map(string target)
+        {
+            var t = target.Trim().Replace('\\', '/');
+            if (string.Equals(t, oldRel, StringComparison.OrdinalIgnoreCase)) return newRel;
+            if (string.Equals(t, oldName, StringComparison.OrdinalIgnoreCase)) return newName;
+            return null;
+        }
+
+        int count = 0;
+        var result = text;
+        if (result.Contains("[["))
+            result = LinkRegex().Replace(result, m =>
+            {
+                var (target, heading, alias) = SplitInner(m.Groups[2].Value);
+                if (Map(target) is not { } mapped) return m.Value;
+                count++;
+                return m.Groups[1].Value + "[[" + mapped + (heading != null ? "#" + heading : "") + (alias != null ? "|" + alias : "") + "]]";
+            });
+        if (result.Contains("]("))
+            result = MarkdownLinkRegex().Replace(result, m =>
+            {
+                var url = m.Groups["url"].Value;
+                bool escaped = url.Contains("%20");
+                if (Map(escaped ? url.Replace("%20", " ") : url) is not { } mapped) return m.Value;
+                count++;
+                // A Markdown link cannot hold a plain space: spaces are always written as %20.
+                return m.Groups["head"].Value + mapped.Replace(" ", "%20") + m.Groups["tail"].Value;
+            });
+        replaced = count;
+        return result;
+    }
+
     /// <summary>The link that contains the character at <paramref name="index"/>, if any.</summary>
     public static LinkMatch? LinkAt(string? text, int index)
     {

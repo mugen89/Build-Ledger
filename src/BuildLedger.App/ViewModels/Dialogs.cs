@@ -51,11 +51,11 @@ public sealed partial class NewEntryDialog : DialogViewModel
 {
     public NewEntryDialog(string? kind, string? projectId, string? title = null)
     {
-        Kinds = KindOptions.Entries();
-        selectedKind = Kinds.FirstOrDefault(k => k.Id == kind) ?? Kinds[0];
         Projects = [new OptionItem("", "Inbox (no project)", ""), .. AppServices.Ledger.GetProjects()
             .Select(p => new OptionItem(p.Id, p.Name, string.IsNullOrEmpty(p.Icon) ? "" : p.Icon, p.Color))];
         selectedProject = Projects.FirstOrDefault(p => p.Id == (projectId ?? "")) ?? Projects[0];
+        Kinds = new(KindOptions.Entries(string.IsNullOrEmpty(selectedProject.Id) ? null : selectedProject.Id));
+        selectedKind = Kinds.FirstOrDefault(k => k.Id == kind) ?? Kinds[0];
         entryTitle = title ?? "";
         LoadTemplates();
     }
@@ -64,7 +64,8 @@ public sealed partial class NewEntryDialog : DialogViewModel
     public override string ConfirmText => "Create";
     public override double Width => 500;
 
-    public IReadOnlyList<OptionItem> Kinds { get; }
+    /// <summary>The built-in kinds, and the sections of the chosen project.</summary>
+    public ObservableCollection<OptionItem> Kinds { get; }
     public IReadOnlyList<OptionItem> Projects { get; }
     public ObservableCollection<FieldTemplate> Templates { get; } = [];
 
@@ -73,13 +74,17 @@ public sealed partial class NewEntryDialog : DialogViewModel
     [ObservableProperty] FieldTemplate? selectedTemplate;
     [ObservableProperty] string entryTitle;
 
-    public string TitleHint => $"{SelectedKind.Label} name";
+    public string TitleHint => $"{SelectedKind?.Label ?? "Entry"} name";
 
     partial void OnSelectedKindChanged(OptionItem value)
     {
+        if (value == null) return;
         LoadTemplates();
         OnPropertyChanged(nameof(TitleHint));
     }
+
+    partial void OnSelectedProjectChanged(OptionItem value) =>
+        KindOptions.Follow(Kinds, string.IsNullOrEmpty(value?.Id) ? null : value.Id, () => SelectedKind, k => SelectedKind = k);
 
     [RelayCommand] void PickKind(OptionItem k) => SelectedKind = k;
 
@@ -116,17 +121,20 @@ public sealed partial class MoveEntryDialog : DialogViewModel
     public MoveEntryDialog(Entry e)
     {
         Entry = e;
-        Kinds = KindOptions.Entries();
-        selectedKind = Kinds.FirstOrDefault(k => k.Id == e.Kind) ?? Kinds[0];
         Projects = [new OptionItem("", e.IsPrompt ? "Prompt library / Inbox" : "Inbox (no project)", ""), .. AppServices.Ledger.GetProjects()
             .Select(p => new OptionItem(p.Id, p.Name, string.IsNullOrEmpty(p.Icon) ? "" : p.Icon, p.Color))];
         selectedProject = Projects.FirstOrDefault(p => p.Id == (e.ProjectId ?? "")) ?? Projects[0];
+        Kinds = new(KindOptions.Entries(string.IsNullOrEmpty(selectedProject.Id) ? null : selectedProject.Id));
+        selectedKind = Kinds.FirstOrDefault(k => k.Id == e.Kind) ?? Kinds[0];
     }
+
+    partial void OnSelectedProjectChanged(OptionItem value) =>
+        KindOptions.Follow(Kinds, string.IsNullOrEmpty(value?.Id) ? null : value.Id, () => SelectedKind, k => SelectedKind = k);
 
     public Entry Entry { get; }
     public override string Title => $"Move “{TextUtil.Truncate(Entry.Title, 40)}”";
     public override string ConfirmText => "Move";
-    public IReadOnlyList<OptionItem> Kinds { get; }
+    public ObservableCollection<OptionItem> Kinds { get; }
     public IReadOnlyList<OptionItem> Projects { get; }
     [ObservableProperty] OptionItem selectedKind;
     [ObservableProperty] OptionItem selectedProject;

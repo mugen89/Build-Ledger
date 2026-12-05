@@ -431,6 +431,14 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="Toggle.IconSm" TargetType="ToggleButton" BasedOn="{StaticResource Btn.IconSm}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource B.AccentSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource B.Accent}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="Toggle.Chip" TargetType="ToggleButton" BasedOn="{StaticResource Btn.Chip}">
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="Transparent" />

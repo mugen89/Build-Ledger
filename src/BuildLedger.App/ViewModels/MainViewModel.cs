@@ -9,7 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BuildLedger.App.ViewModels;
 
-public sealed partial class SidebarSection : ObservableObject
+public sealed partial class SidebarSection : ObservableObject, IMenuProvider
 {
     public required string ProjectId { get; init; }
     public required KindInfo Kind { get; init; }
@@ -28,6 +28,8 @@ public sealed partial class SidebarSection : ObservableObject
         if (AppServices.Try(() => AppServices.Ledger.MoveEntry(e, ProjectId, Kind.Id), "Could not move the entry"))
             AppServices.Toasts.Success($"Moved “{e.Title}” to {Kind.Plural}");
     }
+
+    public IEnumerable<MenuEntry> BuildMenu() => SectionActions.Menu(Kind, ProjectId);
 }
 
 public sealed partial class SidebarProject : ObservableObject, IMenuProvider
@@ -52,6 +54,9 @@ public sealed partial class SidebarProject : ObservableObject, IMenuProvider
     }
 
     [RelayCommand] void ToggleExpanded() => IsExpanded = !IsExpanded;
+
+    /// <summary>Adds a section of its own to the project (Scenes, Quests…).</summary>
+    [RelayCommand] Task AddSection() => SectionActions.AddAsync(Id);
 
     bool CanAccept(object? item) => item is EntryCard c && c.Entry.ProjectId != Id;
 
@@ -85,7 +90,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshSidebar();
         AppServices.LedgerChanged += (_, c) =>
         {
-            if (c.Kind is ChangeKind.Projects or ChangeKind.Entries or ChangeKind.Entry or ChangeKind.Discards or ChangeKind.All)
+            if (c.Kind is ChangeKind.Projects or ChangeKind.Entries or ChangeKind.Entry or ChangeKind.Discards or ChangeKind.Sections or ChangeKind.All)
                 RefreshSidebarSoon();
         };
     }
@@ -122,6 +127,28 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Settings.SidebarCollapsed = value;
         AppServices.SaveSettings();
+    }
+
+    /// <summary>Quiet deleting: no "are you sure?" and no "Deleted…" notes (Ctrl+Z still undoes the last delete).</summary>
+    public bool QuietDeletes
+    {
+        get => Settings.QuietDeletes;
+        set
+        {
+            if (Settings.QuietDeletes == value) return;
+            Settings.QuietDeletes = value;
+            AppServices.SaveSettings();
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand]
+    void ToggleQuietDeletes()
+    {
+        QuietDeletes = !QuietDeletes;
+        Toasts.Info(QuietDeletes
+            ? "Quiet deleting is on: no questions or notes when you delete. Ctrl+Z still undoes the last one."
+            : "Quiet deleting is off: deletes ask first and show a note with Undo again.");
     }
 
     partial void OnIsScramblesOpenChanged(bool value)
@@ -313,9 +340,9 @@ public sealed partial class MainViewModel : ObservableObject
                 EntryActions.Discard(e);
                 break;
             case AssetItem a:
-                if (a.Owner != null) a.Owner.DiscardCommand.Execute(a);
+                if (a.Owner != null) a.Owner.Delete(a.Group);
                 else if (AppServices.Try(() => Ledger.DiscardAsset(a.Id), "Could not discard"))
-                    Toasts.Undoable($"“{a.FileName}” moved to Discards", () => AppServices.Try(() => Ledger.RestoreAsset(a.Id), "Could not restore"));
+                    Toasts.Deleted($"“{a.FileName}” moved to Discards", () => AppServices.Try(() => Ledger.RestoreAsset(a.Id), "Could not restore"));
                 break;
         }
     }
@@ -364,8 +391,13 @@ public sealed partial class MainViewModel : ObservableObject
                 else item.Update(p);
                 var counts = Ledger.GetKindCounts(p.Id);
                 item.EntryCount = counts.Values.Sum();
-                if (item.Sections.Count == 0)
-                    foreach (var k in EntryKinds.Sections) item.Sections.Add(new SidebarSection { ProjectId = p.Id, Kind = k });
+                // The built-in sections, then the project's own (rebuilt when those are added, changed, moved or deleted).
+                var kinds = EntryKinds.ForProject(p.Id);
+                if (!item.Sections.Select(s => SectionActions.Look(s.Kind)).SequenceEqual(kinds.Select(SectionActions.Look)))
+                {
+                    item.Sections.Clear();
+                    foreach (var k in kinds) item.Sections.Add(new SidebarSection { ProjectId = p.Id, Kind = k });
+                }
                 foreach (var s in item.Sections) s.Count = counts.TryGetValue(s.Kind.Id, out var n) ? n : 0;
                 keep.Add(item);
             }
@@ -429,9 +461,10 @@ public sealed partial class MainViewModel : ObservableObject
         var p = Ledger.GetProject(projectId);
         if (p == null) yield break;
         yield return MenuEntry.Item("Open", "", () => OpenProject(p.Id));
-        yield return MenuEntry.Sub("New", "", EntryKinds.All.Select(k =>
+        yield return MenuEntry.Sub("New", "", EntryKinds.ForProject(p.Id).Select(k =>
             MenuEntry.Async(k.Singular, k.Glyph, () => NewEntryAsync(k.Id, p.Id))));
         yield return MenuEntry.Item("Board", "", () => Navigate(new NavRoute(PageIds.Project, p.Id, "board")));
+        yield return MenuEntry.Async("Add a section\u2026", "\uE710", () => SectionActions.AddAsync(p.Id));
         yield return MenuEntry.Separator;
         yield return MenuEntry.Async("Rename…", "", async () =>
         {
@@ -459,7 +492,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!AppServices.Try(() => Ledger.DiscardProject(p.Id), "Could not discard the project")) return;
         if (CurrentPage is ProjectViewModel pv && pv.Project.Id == p.Id) GoHome();
         if (CurrentPage is EntryViewModel ev && ev.Entry.ProjectId == p.Id) GoHome();
-        Toasts.Undoable($"“{p.Name}” moved to Discards", () =>
+        Toasts.Deleted($"“{p.Name}” moved to Discards", () =>
             AppServices.Try(() => Ledger.RestoreProject(p.Id), "Could not restore"));
     }
 
@@ -687,7 +720,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     IEnumerable<MenuEntry> NewMenu()
     {
-        foreach (var k in EntryKinds.All)
+        foreach (var k in EntryKinds.ForProject(ActiveProjectId))
         {
             var kind = k;
             yield return MenuEntry.Async(k.Singular, k.Glyph, () => NewEntryAsync(kind.Id, ActiveProjectId));

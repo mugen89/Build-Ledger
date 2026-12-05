@@ -75,9 +75,138 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         this.tab = Tabs.Any(t => t.Id == tab) ? tab! : Tabs[0].Id;
         UpdateTabCounts();
         if (this.tab == "history") LoadRevisions();
+        CoverDropCommand = new RelayCommand<object?>(item => _ = DropOnCoverAsync(item), CanDropOnCover);
     }
 
     public Entry Entry { get; private set; }
+
+    // ---- the picture on top ------------------------------------------------------------------
+
+    /// <summary>The entry's pictures, to switch the one shown on top.</summary>
+    public IReadOnlyList<AssetItem> CoverPictures => Gallery.AllItems.Where(a => a.IsImage && a.Exists).ToList();
+    public bool HasCoverChoices => CoverPictures.Count > 1;
+    public bool HasPictures => CoverPictures.Count > 0;
+    /// <summary>The picture on top (null while none is chosen).</summary>
+    public AssetItem? CoverItem => Entry.CoverAssetId is { } id ? CoverPictures.FirstOrDefault(a => a.Id == id) : null;
+    public string CoverCounter => CoverItem is { } c && HasCoverChoices ? $"{CoverPictures.ToList().IndexOf(c) + 1} / {CoverPictures.Count}" : "";
+    [ObservableProperty] bool isCoverPickerOpen;
+    public IRelayCommand<object?> CoverDropCommand { get; }
+
+    void NotifyCover()
+    {
+        OnPropertyChanged(nameof(CoverPictures));
+        OnPropertyChanged(nameof(HasCoverChoices));
+        OnPropertyChanged(nameof(HasPictures));
+        OnPropertyChanged(nameof(CoverItem));
+        OnPropertyChanged(nameof(CoverCounter));
+    }
+
+    [RelayCommand] void NextCover() => StepCover(1);
+    [RelayCommand] void PrevCover() => StepCover(-1);
+
+    void StepCover(int step)
+    {
+        var pictures = CoverPictures.ToList();
+        if (pictures.Count == 0) return;
+        int i = CoverItem is { } c ? pictures.IndexOf(c) : -1;
+        int next = i < 0 ? (step > 0 ? 0 : pictures.Count - 1) : (i + step + pictures.Count) % pictures.Count;
+        UseAsCover(pictures[next]);
+    }
+
+    [RelayCommand]
+    void PickCover(AssetItem? item)
+    {
+        if (item != null) UseAsCover(item);
+    }
+
+    void UseAsCover(AssetItem item)
+    {
+        if (item.Id == Entry.CoverAssetId) return;
+        AppServices.Try(() => Ledger.SetEntryCover(Entry.Id, item.Id), "Could not change the picture");
+    }
+
+    /// <summary>A click on the picture: the picker (or the gallery, while there are no pictures).</summary>
+    [RelayCommand]
+    void ToggleCoverPicker()
+    {
+        if (!HasPictures)
+        {
+            Reveal("gallery");
+            return;
+        }
+        IsCoverPickerOpen = !IsCoverPickerOpen;
+    }
+
+    [RelayCommand]
+    void ViewCover()
+    {
+        IsCoverPickerOpen = false;
+        var pictures = CoverPictures;
+        if (pictures.Count > 0) Main.OpenLightbox(pictures, CoverItem ?? pictures[0]);
+    }
+
+    /// <summary>The pictures in a reference window, starting with the one on top.</summary>
+    [RelayCommand]
+    void PullOutCover()
+    {
+        IsCoverPickerOpen = false;
+        var pictures = CoverPictures.ToList();
+        if (pictures.Count == 0) return;
+        int start = CoverItem is { } c ? Math.Max(0, pictures.IndexOf(c)) : 0;
+        ReferenceWindows.OpenPictures(pictures.Select(p => p.ToPicture()).ToList(), start, Entry.Title, Entry.Id);
+    }
+
+    /// <summary>The entry's sheet in a reference window: the picture on top, the fields and the notes.</summary>
+    [RelayCommand]
+    void PullOutEntry()
+    {
+        Save();
+        ReferenceWindows.OpenEntry(Entry);
+    }
+
+    [RelayCommand]
+    void CoverToGallery()
+    {
+        IsCoverPickerOpen = false;
+        Reveal("gallery");
+    }
+
+    static bool CanDropOnCover(object? item) => item switch
+    {
+        AssetItem a => a.IsImage && a.Exists,
+        ScrapItem s => s.IsImage,
+        _ => false,
+    };
+
+    /// <summary>A picture dropped on the cover goes on top (pictures from elsewhere are copied in first).</summary>
+    async Task DropOnCoverAsync(object? item)
+    {
+        switch (item)
+        {
+            case AssetItem a when a.Asset.EntryId == Entry.Id:
+                UseAsCover(a);
+                break;
+            case AssetItem a:
+            {
+                var added = await Main.ImportAsync(AssetOwner.Of(Entry), [a.Path], null, quiet: true);
+                if (added.FirstOrDefault(x => x.IsImage) is { } copy) AppServices.Try(() => Ledger.SetEntryCover(Entry.Id, copy.Id), "Could not change the picture");
+                break;
+            }
+            case ScrapItem s:
+            {
+                var asset = await Main.Scrambles.PullIntoAsync(s, AssetOwner.Of(Entry), null, move: false);
+                if (asset != null) AppServices.Try(() => Ledger.SetEntryCover(Entry.Id, asset.Id), "Could not change the picture");
+                break;
+            }
+        }
+    }
+
+    /// <summary>Pictures dropped on the cover from Explorer: added to the gallery, the first one goes on top.</summary>
+    public async Task CoverFromFilesAsync(IReadOnlyList<string> paths)
+    {
+        var added = await Main.ImportAsync(AssetOwner.Of(Entry), paths, null);
+        if (added.FirstOrDefault(x => x.IsImage) is { } first) AppServices.Try(() => Ledger.SetEntryCover(Entry.Id, first.Id), "Could not change the picture");
+    }
     public Project? Project { get; private set; }
     public StoryboardViewModel Storyboard { get; }
     /// <summary>"Start a storyboard" was picked on an entry whose kind does not show one by default.</summary>
@@ -190,6 +319,11 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             yield return new OptionItem("history", "History", "");
             yield break;
         }
+        if (Kind.IsCustom)
+        {
+            foreach (var t in CustomTabs()) yield return t;
+            yield break;
+        }
         if (Entry.Kind == EntryKinds.Note) yield return new OptionItem("notes", "Notes", "");
         if (Entry.Kind == EntryKinds.Storyboard) yield return StoryboardTab;
         yield return new OptionItem("bio", Entry.Kind == EntryKinds.Character ? "Bio" : "Details", "");
@@ -199,6 +333,56 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         if (Entry.Kind is not (EntryKinds.Storyboard or EntryKinds.Narrative) && (_storyboardShown || Storyboard.Panels.Count > 0)) yield return StoryboardTab;
         yield return new OptionItem("prompts", "AI prompts", "");
         yield return new OptionItem("history", "History", "");
+    }
+
+    /// <summary>Parts asked for although the section does not pick them (a file dropped in, a prompt made).</summary>
+    readonly HashSet<string> _shownParts = [];
+
+    /// <summary>The tabs of an entry of a project's own section: the parts it picks, then any other part that holds something.</summary>
+    IEnumerable<OptionItem> CustomTabs()
+    {
+        var picked = Kind.Parts ?? SectionParts.Default;
+        foreach (var part in picked) yield return TabFor(part);
+        foreach (var part in SectionParts.All.Select(x => x.Id).Where(x => !picked.Contains(x)))
+            if (_shownParts.Contains(part) || HasContent(part)) yield return TabFor(part);
+    }
+
+    bool HasContent(string part) => part switch
+    {
+        SectionParts.Details => Fields.Count > 0,
+        SectionParts.Gallery => Gallery.TotalCount > 0,
+        SectionParts.Storyboard => _storyboardShown || Storyboard.Panels.Count > 0,
+        SectionParts.Prompts => ChildPrompts.Count > 0,
+        _ => false,
+    };
+
+    OptionItem TabFor(string part) => part switch
+    {
+        SectionParts.Storyboard => StoryboardTab,
+        _ => new OptionItem(part, SectionParts.Get(part).Name, SectionParts.Get(part).Glyph),
+    };
+
+    /// <summary>Rebuilds the tab strip when the tabs changed (another kind, the section's parts edited).</summary>
+    void RebuildTabs()
+    {
+        var want = BuildTabs().ToList();
+        if (want.Select(t => (t.Id, t.Label)).SequenceEqual(Tabs.Select(t => (t.Id, t.Label)))) return;
+        var keep = Tab;
+        Tabs.Clear();
+        foreach (var t in want) Tabs.Add(t);
+        Tab = Tabs.Any(t => t.Id == keep) ? keep : Tabs[0].Id;
+        UpdateTabCounts();
+    }
+
+    /// <summary>Goes to a tab, showing it first when the section does not pick that part.</summary>
+    void Reveal(string tabId)
+    {
+        if (Tabs.All(t => t.Id != tabId))
+        {
+            _shownParts.Add(tabId);
+            RebuildTabs();
+        }
+        if (Tabs.Any(t => t.Id == tabId)) Tab = tabId;
     }
 
     void UpdateTabCounts()
@@ -351,16 +535,19 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         Gallery.Reload();
         Storyboard.UseAspect(AspectField?.Value);
         Storyboard.Reload(fresh);
+        if (kindChanged) _shownParts.Clear();
+        // Also when the entry's section changed its parts.
+        RebuildTabs();
         if (kindChanged)
         {
-            Tabs.Clear();
-            foreach (var t in BuildTabs()) Tabs.Add(t);
-            if (Tabs.All(t => t.Id != Tab)) Tab = Tabs[0].Id;
             OnPropertyChanged(nameof(IsPrompt));
             OnPropertyChanged(nameof(IsCharacter));
         }
+        OnPropertyChanged(nameof(Kind));
+        OnPropertyChanged(nameof(FieldSuggestions));
         UpdateTabCounts();
         if (Tab == "history") LoadRevisions();
+        NotifyCover();
     }
 
     // Panels save themselves (the storyboard reloads after its own changes); boards, the story outline and the Scrambles are not shown here.
@@ -562,8 +749,9 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         if (idx < 0) return;
         Fields.RemoveAt(idx);
         MarkDirty();
-        Toasts.Undoable($"Removed “{f.Label}”", () =>
+        Toasts.Deleted($"Removed “{f.Label}”", () =>
         {
+            if (!IsActive || Fields.Contains(f)) return; // only while this entry is still open
             Fields.Insert(Math.Min(idx, Fields.Count), f);
             MarkDirty();
         });
@@ -589,6 +777,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
         EntryKinds.Location => ["Climate", "Population", "Ruler", "Landmarks", "Dangers", "Sounds & smells"],
         EntryKinds.Narrative => ["Act", "Chapter", "POV", "Stakes", "Twist", "Outcome"],
         EntryKinds.Style => ["Palette", "Lighting", "Line work", "Texture", "References"],
+        _ when Kind.Fields is { Count: > 0 } own => own.Select(f => f.Label).Concat(["Source", "Idea", "Question"]).Distinct().ToList(),
         _ => ["Source", "Due", "Idea", "Question"],
     };
 
@@ -715,7 +904,7 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
             AppServices.Try(() => Ledger.SaveEntry(p), "Could not save the prompt");
         }
         var created = p;
-        Tab = "prompts";
+        Reveal("prompts");
         Toasts.Show($"Created “{created.Title}”", ToastKind.Success, "Open", () => Main.OpenEntry(created.Id));
     }
 
@@ -944,13 +1133,13 @@ public sealed partial class EntryViewModel : PageViewModel, IMenuProvider
                 var added = await Main.ImportAsync(AssetOwner.Of(Entry), others, quiet: true);
                 if (added.Count > 0)
                     Toasts.Show(added.Count == 1 ? $"“{added[0].FileName}” is not a picture: added it to the gallery" : $"{added.Count} files are not pictures: added them to the gallery",
-                        ToastKind.Info, "Show", () => Tab = "gallery");
+                        ToastKind.Info, "Show", () => Reveal("gallery"));
             }
             UpdateTabCounts();
             return;
         }
         var collection = Tab == "gallery" ? Gallery.TargetCollection : null;
         await Main.ImportAsync(AssetOwner.Of(Entry), paths, collection);
-        if (Tab != "gallery" && Tab != "notes") Tab = "gallery";
+        if (Tab != "gallery" && Tab != "notes") Reveal("gallery");
     }
 }

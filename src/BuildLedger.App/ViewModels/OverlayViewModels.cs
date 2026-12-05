@@ -19,12 +19,15 @@ public sealed partial class LightboxViewModel : ObservableObject
 {
     public LightboxViewModel(IReadOnlyList<AssetItem> items, int index)
     {
-        Items = items;
+        _items = new ObservableCollection<AssetItem>(items);
         this.index = Math.Clamp(index, 0, items.Count - 1);
         _ = LoadAsync();
     }
 
-    public IReadOnlyList<AssetItem> Items { get; }
+    readonly ObservableCollection<AssetItem> _items;
+    /// <summary>Set while a picture leaves or is replaced in the strip (its list briefly reports "nothing selected").</summary>
+    bool _changingItems;
+    public IReadOnlyList<AssetItem> Items => _items;
     /// <summary>False for pictures that are not files of an entry (e.g. the Scrambles): no edit, cover or discard.</summary>
     public bool IsManaged { get; init; } = true;
     [ObservableProperty] int index;
@@ -34,12 +37,17 @@ public sealed partial class LightboxViewModel : ObservableObject
     [ObservableProperty] bool showInfo = true;
     [ObservableProperty] bool isActualSize;
 
-    public AssetItem Current => Items[Index];
+    public AssetItem Current => Items[Math.Clamp(Index, 0, Items.Count - 1)];
     public string Counter => $"{Index + 1} / {Items.Count}";
     public bool HasMany => Items.Count > 1;
+    /// <summary>The file name is being edited in the top bar (F2, or a click on the name).</summary>
+    [ObservableProperty] bool isRenaming;
+    [ObservableProperty] string renameText = "";
 
     partial void OnIndexChanged(int value)
     {
+        if (_changingItems || value < 0 || value >= _items.Count) return;
+        IsRenaming = false;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(Counter));
         IsActualSize = false;
@@ -81,15 +89,76 @@ public sealed partial class LightboxViewModel : ObservableObject
         AppServices.Toasts.Success("Cover updated");
     }
 
+    /// <summary>Deletes the picture and shows the next one (the viewer closes after the last).</summary>
     [RelayCommand]
     void Discard()
     {
         if (!IsManaged) return;
         var item = Current;
         if (!AppServices.Try(() => AppServices.Ledger.DiscardAsset(item.Id), "Could not discard")) return;
-        AppServices.Toasts.Undoable($"“{item.FileName}” moved to Discards", () =>
+        AppServices.Toasts.Deleted($"Deleted “{item.FileName}”. You can restore from Discards.", () =>
             AppServices.Try(() => AppServices.Ledger.RestoreAsset(item.Id), "Could not restore"));
-        Close();
+        if (_items.Count <= 1)
+        {
+            Close();
+            return;
+        }
+        int i = Index;
+        ChangeItems(() => _items.RemoveAt(i));
+        OnPropertyChanged(nameof(HasMany));
+        ShowAt(Math.Min(i, _items.Count - 1));
+    }
+
+    void ChangeItems(Action change)
+    {
+        _changingItems = true;
+        try { change(); }
+        finally { _changingItems = false; }
+    }
+
+    void ShowAt(int i)
+    {
+        if (Index != i) Index = i;
+        else OnIndexChanged(i);
+    }
+
+    /// <summary>Opens the picture in its own window, to keep in view while working elsewhere.</summary>
+    [RelayCommand]
+    void PullOut()
+    {
+        var item = Current;
+        if (!item.Exists) return;
+        var title = item.Owner?.OwnerTitle ?? (item.Asset.EntryId != null ? AppServices.Ledger.GetEntry(item.Asset.EntryId)?.Title : null) ?? "Reference";
+        ReferenceWindows.OpenPictures([item.ToPicture()], 0, title, item.Asset.EntryId);
+    }
+
+    [RelayCommand]
+    void BeginRename()
+    {
+        if (!IsManaged || !Current.Exists) return;
+        RenameText = Current.Stem;
+        IsRenaming = true;
+    }
+
+    [RelayCommand] void CancelRename() => IsRenaming = false;
+
+    /// <summary>Gives the file its new name (the extension stays) and keeps showing it.</summary>
+    [RelayCommand]
+    void CommitRename()
+    {
+        if (!IsRenaming) return;
+        IsRenaming = false;
+        var item = Current;
+        var name = (RenameText ?? "").Trim();
+        var ext = System.IO.Path.GetExtension(item.FileName);
+        if (ext.Length > 0 && name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) name = name[..^ext.Length];
+        if (name.Length == 0 || name == item.Stem) return;
+        var ledger = AppServices.Ledger;
+        if (!AppServices.Try(() => ledger.RenameAssetFile(ledger.GetAsset(item.Id) ?? item.Asset, name), "Could not rename the file")) return;
+        if (ledger.GetAsset(item.Id) is not { } fresh) return;
+        int at = Index;
+        ChangeItems(() => _items[at] = new AssetItem(fresh, ledger.AssetPath(fresh), item.Owner) { IsCover = item.IsCover, Stamps = item.Stamps, Tags = item.Tags });
+        ShowAt(at);
     }
 }
 
@@ -412,8 +481,14 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
     IEnumerable<PaletteItem> Commands()
     {
         var main = AppServices.Main;
-        foreach (var k in EntryKinds.All)
+        foreach (var k in EntryKinds.ForProject(main.ActiveProjectId))
             yield return new PaletteItem { Title = $"New {k.Singular.ToLowerInvariant()}", Glyph = k.Glyph, Color = k.Color, Group = "Create", Run = () => _ = main.NewEntryAsync(k.Id, main.ActiveProjectId) };
+        if (main.ActiveProjectId is { } sectionProject)
+            yield return new PaletteItem
+            {
+                Title = "Add a section to this project", Subtitle = "Scenes, quests, factions… with the parts you pick", Glyph = "\uE710", Group = "Create",
+                Run = () => _ = SectionActions.AddAsync(sectionProject),
+            };
         yield return new PaletteItem { Title = "New project", Glyph = "", Group = "Create", Run = () => main.NewProjectCommand.Execute(null) };
         yield return new PaletteItem { Title = "Quick note to Inbox", Glyph = "", Group = "Create", Subtitle = "Ctrl+Shift+N", Run = () => main.QuickNoteCommand.Execute(null) };
         yield return new PaletteItem { Title = "Go to Home", Glyph = "", Group = "Go to", Run = main.GoHome };
@@ -422,6 +497,11 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
         yield return new PaletteItem { Title = "Go to Tags", Glyph = "", Group = "Go to", Run = () => main.GoTagsCommand.Execute(null) };
         yield return new PaletteItem { Title = "Go to Discards", Glyph = "", Group = "Go to", Run = () => main.GoDiscardsCommand.Execute(null) };
         yield return new PaletteItem { Title = "Settings", Glyph = "", Group = "Go to", Subtitle = "Ctrl+,", Run = () => main.GoSettingsCommand.Execute(null) };
+        yield return new PaletteItem
+        {
+            Title = main.QuietDeletes ? "Turn quiet deleting off" : "Turn quiet deleting on", Glyph = "\uE708", Group = "View",
+            Subtitle = main.QuietDeletes ? "Ask and show a note again when deleting" : "No questions or notes when deleting", Run = () => main.ToggleQuietDeletesCommand.Execute(null),
+        };
         yield return new PaletteItem { Title = "Toggle sidebar", Glyph = "", Group = "View", Subtitle = "Ctrl+\\", Run = () => main.ToggleSidebarCommand.Execute(null) };
         yield return new PaletteItem { Title = main.IsScramblesOpen ? "Hide the Scrambles" : "Show the Scrambles", Glyph = "\uE7B8", Group = "View", Subtitle = "Ctrl+Shift+S", Run = () => main.ToggleScramblesCommand.Execute(null) };
         yield return new PaletteItem { Title = "Write a snippet to the Scrambles", Glyph = "\uE70B", Group = "Create", Run = () => _ = main.Scrambles.Write() };

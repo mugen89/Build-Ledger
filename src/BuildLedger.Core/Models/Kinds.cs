@@ -1,6 +1,9 @@
 namespace BuildLedger.Core.Models;
 
-/// <summary>Describes a section/kind of entry (Character, Prop, ...).</summary>
+/// <summary>
+/// Describes a section/kind of entry (Character, Prop, ...). A project's own sections (Scenes, Quests…) carry
+/// their project, the parts (tabs) their entries get, in order, and the fields a new entry starts with.
+/// </summary>
 public sealed record KindInfo(
     string Id,
     string Singular,
@@ -9,7 +12,51 @@ public sealed record KindInfo(
     string Glyph,
     string Color,
     string[] Collections,
-    string Description);
+    string Description,
+    string? ProjectId = null,
+    IReadOnlyList<string>? Parts = null,
+    IReadOnlyList<FieldDef>? Fields = null)
+{
+    /// <summary>A section a project added (not one of the built-in kinds).</summary>
+    public bool IsCustom => ProjectId != null;
+
+    /// <summary>Whether entries of this kind have <paramref name="part"/> (the built-in kinds decide for themselves).</summary>
+    public bool Has(string part) => Parts == null || Parts.Contains(part);
+}
+
+/// <summary>The parts (tabs) an entry page can have. A project's own sections choose theirs.</summary>
+public static class SectionParts
+{
+    public const string Details = "bio";
+    public const string Notes = "notes";
+    public const string Gallery = "gallery";
+    public const string Storyboard = "storyboard";
+    public const string Prompts = "prompts";
+    public const string History = "history";
+
+    public sealed record PartInfo(string Id, string Name, string Glyph, string Hint);
+
+    public static readonly IReadOnlyList<PartInfo> All =
+    [
+        new(Details, "Details", "\uE8A5", "A spec sheet: the fields you list below, ready to fill in"),
+        new(Notes, "Notes", "\uE70B", "Free writing in Markdown, with [[links]] and pictures"),
+        new(Gallery, "Gallery", "\uE8B9", "Pictures and files, in folders"),
+        new(Storyboard, "Storyboard", "\uE8B2", "Shot by shot panels you can play as an animatic"),
+        new(Prompts, "AI prompts", "\uE945", "Image prompts made from the entry, and their results"),
+        new(History, "History", "\uE81C", "Earlier versions of the entry"),
+    ];
+
+    public static IReadOnlyList<string> Default { get; } = [Details, Notes, Gallery, History];
+
+    public static PartInfo Get(string id) => All.FirstOrDefault(p => p.Id == id) ?? All[0];
+
+    /// <summary>Known parts only, each once, in the given order; never empty (notes are the fallback).</summary>
+    public static IReadOnlyList<string> Clean(IEnumerable<string>? parts)
+    {
+        var list = (parts ?? []).Where(p => All.Any(a => a.Id == p)).Distinct().ToList();
+        return list.Count == 0 ? [Notes] : list;
+    }
+}
 
 public static class EntryKinds
 {
@@ -43,13 +90,105 @@ public static class EntryKinds
             ["Files"], "Loose notes, ideas and drafts."),
     ];
 
-    /// <summary>The kinds shown as sections inside a project, in display order.</summary>
+    /// <summary>The built-in kinds shown as sections inside every project, in display order.</summary>
     public static IEnumerable<KindInfo> Sections => All;
 
-    public static KindInfo Get(string? id) =>
-        All.FirstOrDefault(k => k.Id == id) ?? All[^1];
+    // ---- a project's own sections -------------------------------------------------------------
+    // Each ledger publishes the sections of its projects here, so every lookup by id (cards, icons, colors) finds them.
 
-    public static bool IsValid(string? id) => All.Any(k => k.Id == id);
+    static readonly object _gate = new();
+    static readonly Dictionary<object, KindInfo[]> _byOwner = new(ReferenceEqualityComparer.Instance);
+    static KindInfo[] _custom = [];
+
+    /// <summary>Every project's own sections.</summary>
+    public static IReadOnlyList<KindInfo> Custom => Volatile.Read(ref _custom);
+
+    /// <summary>Replaces the sections published by <paramref name="owner"/> (a ledger).</summary>
+    public static void SetCustom(object owner, IEnumerable<KindInfo> kinds)
+    {
+        lock (_gate)
+        {
+            _byOwner[owner] = kinds.ToArray();
+            Volatile.Write(ref _custom, _byOwner.Values.SelectMany(k => k).ToArray());
+        }
+    }
+
+    /// <summary>The sections of a project: the built-in ones, then its own, in their order (outside projects: the built-in ones).</summary>
+    public static IReadOnlyList<KindInfo> ForProject(string? projectId) =>
+        projectId == null ? All : [.. All, .. Custom.Where(k => k.ProjectId == projectId)];
+
+    public static KindInfo Get(string? id) =>
+        All.FirstOrDefault(k => k.Id == id) ?? Custom.FirstOrDefault(k => k.Id == id) ?? All[^1];
+
+    public static bool IsValid(string? id) => IsBuiltIn(id) || Custom.Any(k => k.Id == id);
+
+    public static bool IsBuiltIn(string? id) => All.Any(k => k.Id == id);
+
+    /// <summary>
+    /// The kind an entry can have in <paramref name="projectId"/>: the built-in kinds fit anywhere, a project's own
+    /// sections only in that project (anything else becomes a note).
+    /// </summary>
+    public static string FitFor(string? kind, string? projectId)
+    {
+        if (IsBuiltIn(kind)) return kind!;
+        var custom = Custom.FirstOrDefault(k => k.Id == kind);
+        return custom != null && projectId != null && custom.ProjectId == projectId ? custom.Id : Note;
+    }
+}
+
+/// <summary>Ready-made sections a project can add (Scenes, Quests…); every part of them can be changed.</summary>
+public sealed record SectionPreset(string Singular, string Plural, string Glyph, string Color, string Description,
+    string[] Parts, FieldDef[] Fields, string[] Collections);
+
+public static class SectionPresets
+{
+    static FieldDef L(string label) => new(label);
+    static FieldDef M(string label) => new(label, multiline: true);
+
+    public static readonly IReadOnlyList<SectionPreset> All =
+    [
+        new("Scene", "Scenes", "\uE8B2", "#FB7185", "Scenes and shots: where and when, who is there, what happens.",
+            ["bio", "notes", "gallery", "storyboard", "history"],
+            [L("Location"), L("Time of day"), L("Characters"), L("Mood"), L("Goal"), L("Conflict"), M("Beats"), L("Outcome")],
+            ["Art", "References", "Sketches"]),
+        new("Quest", "Quests", "\uE7C1", "#FBBF24", "Missions and objectives, who gives them and what they pay.",
+            ["bio", "notes", "gallery", "history"],
+            [L("Giver"), L("Location"), M("Objective"), M("Steps"), L("Reward"), L("Level"), L("Outcome")],
+            ["Art", "Maps", "References"]),
+        new("Faction", "Factions", "\uEA18", "#F97316", "Guilds, houses, cults and armies: who leads them and what they want.",
+            ["bio", "notes", "gallery", "prompts", "history"],
+            [L("Leader"), L("Base"), L("Goal"), L("Allies"), L("Enemies"), L("Symbol"), M("Beliefs"), M("History")],
+            ["Art", "Symbols", "References"]),
+        new("Creature", "Creatures", "\uEBE8", "#84CC16", "Beasts, monsters and spirits.",
+            ["bio", "gallery", "notes", "prompts", "history"],
+            [L("Habitat"), L("Size"), L("Diet"), M("Behavior"), M("Abilities"), L("Weakness"), L("Danger level")],
+            ["Art", "References", "Sketches"]),
+        new("Vehicle", "Vehicles", "\uE804", "#38BDF8", "Ships, mounts, mechs and machines.",
+            ["bio", "gallery", "notes", "prompts", "history"],
+            [L("Type"), L("Crew"), L("Speed"), L("Armament"), L("Owner"), L("Origin")],
+            ["Art", "Blueprints", "References"]),
+        new("Level", "Levels", "\uE7FC", "#2DD4BF", "Levels, maps and encounters.",
+            ["bio", "notes", "gallery", "storyboard", "history"],
+            [L("Theme"), M("Objective"), L("Enemies"), M("Mechanics"), M("Secrets"), L("Boss"), L("Music")],
+            ["Art", "Maps", "References"]),
+        new("Chapter", "Chapters", "\uE736", "#C084FC", "Chapters of the story, written out.",
+            ["notes", "bio", "gallery", "history"],
+            [L("Number"), L("POV"), L("Setting"), L("Goal"), L("Twist")],
+            ["Images", "Docs"]),
+        new("Lore", "Lore", "\uE8F1", "#E879F9", "Myths, history, religions and legends of the world.",
+            ["notes", "bio", "gallery", "history"],
+            [L("Era"), L("Source"), L("Related"), L("Truth or legend")],
+            ["Images", "Docs"]),
+    ];
+
+    /// <summary>Icons offered for sections.</summary>
+    public static readonly IReadOnlyList<string> Glyphs =
+    [
+        "\uE8B2", "\uE7C1", "\uE7FC", "\uE909", "\uE774", "\uE8F1", "\uE736", "\uE77B",
+        "\uE716", "\uE707", "\uE80F", "\uE790", "\uE945", "\uEB51", "\uE706", "\uE708",
+        "\uEA86", "\uE8D6", "\uE7BE", "\uE9CA", "\uEBE8", "\uE90F", "\uE735", "\uE70B",
+        "\uE722", "\uE714", "\uE8BD", "\uEA18", "\uE804", "\uE709", "\uE72E", "\uE8B7",
+    ];
 }
 
 /// <summary>What a card of the story outline stands for.</summary>

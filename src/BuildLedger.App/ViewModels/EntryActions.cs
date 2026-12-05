@@ -14,6 +14,7 @@ public static class EntryActions
     public static IEnumerable<MenuEntry> Menu(Entry e, bool includeOpen = true)
     {
         if (includeOpen) yield return MenuEntry.Item("Open", "", () => AppServices.Main.OpenEntry(e.Id), "Enter");
+        yield return MenuEntry.Item("Pull out as a reference window", "", () => ReferenceWindows.OpenEntry(e));
         yield return MenuEntry.Item(e.IsPinned ? "Unpin" : "Pin", e.IsPinned ? "" : "", () => TogglePin(e));
         yield return MenuEntry.Sub("Status", "", Menus.StatusSubmenu(e.Status, s => SetStatus(e, s)));
         yield return MenuEntry.Sub("Stamp", "", Menus.StampSubmenu(e.Id, ItemTypes.Entry));
@@ -60,7 +61,7 @@ public static class EntryActions
     {
         if (!AppServices.Try(() => Ledger.DiscardEntry(e.Id), "Could not discard")) return;
         if (AppServices.Main.CurrentPage is EntryViewModel ev && ev.Entry.Id == e.Id) AppServices.Main.GoBackOrHome();
-        Toasts.Undoable($"“{e.Title}” moved to Discards", () =>
+        Toasts.Deleted($"“{e.Title}” moved to Discards", () =>
             AppServices.Try(() => Ledger.RestoreEntry(e.Id), "Could not restore"));
     }
 }

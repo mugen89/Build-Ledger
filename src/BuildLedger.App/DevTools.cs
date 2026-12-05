@@ -39,9 +39,15 @@ static class DevTools
 
             if (Environment.GetEnvironmentVariable("BL_DUMP") is { Length: > 0 } dumpType) DumpTree(window, dumpType, output + ".tree.txt");
 
-            int w = (int)Math.Round(window.ActualWidth), h = (int)Math.Round(window.ActualHeight);
+            // Reference windows are photographed on their own.
+            FrameworkElement shot = args.Overlay?.StartsWith("ref") == true && ReferenceWindows.Last is { } refWindow ? refWindow : window;
+            // A popup is a window of its own: photograph the open one.
+            if (args.Overlay?.EndsWith("picker") == true)
+                shot = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                    .Select(src => src.RootVisual).OfType<FrameworkElement>().LastOrDefault(v => v is not Window && v.ActualWidth > 0) ?? shot;
+            int w = (int)Math.Round(shot.ActualWidth), h = (int)Math.Round(shot.ActualHeight);
             var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-            rtb.Render(window);
+            rtb.Render(shot);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(rtb));
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -169,6 +175,60 @@ static class DevTools
                 }
                 break;
             }
+            case "section-editor":
+            {
+                var pid = main.ActiveProjectId ?? ledger.GetProjects().FirstOrDefault()?.Id;
+                if (pid == null) break;
+                var dlg = new SectionEditorDialog(pid);
+                dlg.Starts[0].Apply.Execute(null);
+                _ = AppServices.Dialogs.ShowAsync(dlg);
+                break;
+            }
+            case "custom-section" or "custom-entry":
+            {
+                var p = ledger.GetProjects().FirstOrDefault();
+                if (p == null) break;
+                var scenes = ledger.GetSections(p.Id).FirstOrDefault(s => s.Plural == "Scenes");
+                if (scenes == null)
+                {
+                    var preset = SectionPresets.All[0];
+                    scenes = ledger.AddSection(p.Id, new ProjectSection
+                    {
+                        Singular = preset.Singular, Plural = preset.Plural, Glyph = preset.Glyph, Color = preset.Color, Description = preset.Description,
+                        Parts = preset.Parts, Fields = preset.Fields, Collections = preset.Collections,
+                    });
+                    var first = ledger.CreateEntry(p.Id, scenes.Id, "The ruins at dawn");
+                    first.Summary = "Kael finds Seraphine under the collapsed bell tower.";
+                    var fields = ledger.GetFields(first.Id).ToList();
+                    foreach (var f in fields)
+                        f.Value = f.Label switch { "Location" => "[[Duskhollow]]", "Time of day" => "Dawn", "Characters" => "[[Kael Varn]], [[Seraphine Vale]]", "Mood" => "Quiet dread", _ => f.Value };
+                    ledger.SaveEntry(first, fields);
+                    ledger.CreateEntry(p.Id, scenes.Id, "Ambush on the burning road");
+                    ledger.CreateEntry(p.Id, scenes.Id, "The Hollow King speaks");
+                }
+                if (overlay == "custom-entry")
+                {
+                    if (ledger.GetProjectEntries(p.Id, scenes.Id).FirstOrDefault() is { } scene) main.OpenEntry(scene.Id);
+                }
+                else main.Navigate(new NavRoute(PageIds.Project, p.Id, scenes.Id));
+                break;
+            }
+            case "scrambles-sections":
+            {
+                main.IsScramblesOpen = true;
+                if (ledger.GetScrapSections().Count == 0)
+                {
+                    var poses = ledger.AddScrapSection("Poses");
+                    var ideas = ledger.AddScrapSection("Ideas");
+                    var images = ledger.GetRecentImages(3).Select(x => x.Path).Where(File.Exists).ToList();
+                    ledger.AddScrapFiles(images.Take(2), poses);
+                    ledger.AddScrapFiles(images.Skip(2));
+                    ledger.AddScrapText("What if the Hollow King was the first Ember Knight?", ideas);
+                    ledger.AddScrapText("Sera hums the lullaby her mother sang: the only time the flames go quiet.", ideas);
+                }
+                main.Scrambles.Reload();
+                break;
+            }
             case "animatic":
             {
                 if (main.CurrentPage is not EntryViewModel ev || ev.Storyboard.Panels.Count == 0) break;
@@ -224,6 +284,45 @@ static class DevTools
                     board.TrayTab = BoardViewModel.TrayFilesTab;
                 }
                 break;
+            case "cover-picker":
+                if (main.CurrentPage is EntryViewModel coverOf) coverOf.IsCoverPickerOpen = true;
+                break;
+            case "select" or "rename-card":
+            {
+                var g = (main.CurrentPage as EntryViewModel)?.Gallery;
+                if (g == null || g.Items.Count == 0) break;
+                if (overlay == "rename-card")
+                {
+                    g.BeginRename(g.Items[0]);
+                    g.Items[0].RenameText = "Kael turnaround final";
+                    break;
+                }
+                g.Click(g.Items[0], System.Windows.Input.ModifierKeys.None);
+                foreach (var extra in g.Items.Skip(1).Take(2)) g.Click(extra, System.Windows.Input.ModifierKeys.Control);
+                break;
+            }
+            case "ref-picture" or "ref-sheet" or "ref-strip":
+            {
+                if (overlay == "ref-sheet" && main.CurrentPage is EntryViewModel sheetOf)
+                {
+                    ReferenceWindows.OpenEntry(sheetOf.Entry);
+                    break;
+                }
+                var pictures = ledger.GetRecentImages(overlay == "ref-strip" ? 5 : 1)
+                    .Where(x => File.Exists(x.Path))
+                    .Select(x => new RefPicture(x.Path, x.Asset.FileName, x.Asset.Id, x.Asset.Width, x.Asset.Height)).ToList();
+                ReferenceWindows.OpenPictures(pictures, 0, "Kael Varn");
+                break;
+            }
+            case "lightbox-rename":
+            {
+                var (asset, path) = ledger.GetRecentImages(1).FirstOrDefault();
+                if (asset == null) break;
+                var item = new AssetItem(asset, path, null);
+                main.OpenLightbox([item], item);
+                main.Lightbox?.BeginRenameCommand.Execute(null);
+                break;
+            }
             case "lightbox" or "editor":
             {
                 var (asset, path) = ledger.GetRecentImages(1).FirstOrDefault();

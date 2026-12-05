@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace BuildLedger.Core;
 
-public enum ChangeKind { Projects, Entries, Entry, Assets, Tags, Stamps, Links, Discards, Board, Templates, Scraps, Story, Panels, All }
+public enum ChangeKind { Projects, Entries, Entry, Assets, Tags, Stamps, Links, Discards, Board, Templates, Scraps, Story, Panels, Sections, All }
 
 public sealed record LedgerChange(ChangeKind Kind, string? Id = null, string? ProjectId = null);
 
@@ -63,6 +63,7 @@ public sealed partial class Ledger
         Directory.CreateDirectory(Full(Vault.Discards));
         Directory.CreateDirectory(Full(Vault.Scrambles));
         SeedDefaults();
+        PublishSections();
     }
 
     internal SqliteConnection Open() => Db.Open();

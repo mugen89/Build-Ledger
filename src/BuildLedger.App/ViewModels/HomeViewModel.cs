@@ -77,7 +77,7 @@ public sealed partial class HomeViewModel : PageViewModel
         foreach (var p in Ledger.GetProjects())
         {
             var counts = Ledger.GetKindCounts(p.Id);
-            var parts = EntryKinds.All.Where(k => counts.GetValueOrDefault(k.Id) > 0)
+            var parts = EntryKinds.ForProject(p.Id).Where(k => counts.GetValueOrDefault(k.Id) > 0)
                 .Select(k => $"{counts[k.Id]} {(counts[k.Id] == 1 ? k.Singular : k.Plural).ToLowerInvariant()}").Take(3);
             Projects.Add(new ProjectCard
             {

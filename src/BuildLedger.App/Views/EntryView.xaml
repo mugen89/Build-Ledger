@@ -23,6 +23,27 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="SpellCheck.IsEnabled" Value="True" />
         </Style>
+        <!-- the small round arrows over the cover -->
+        <Style x:Key="CoverNav" TargetType="Button" BasedOn="{StaticResource Btn.Bare}">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="11" Background="#8C000000" BorderBrush="#40FFFFFF" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#CC000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -46,12 +67,127 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button Style="{StaticResource Btn.Bare}" VerticalAlignment="Top" Margin="0,4,20,0" ToolTip="Gallery" Command="{Binding SetTabCommand}" CommandParameter="gallery">
-                    <Grid Width="96" Height="96" i:Clip.CornerRadius="16">
-                        <ContentPresenter Content="{Binding Entry.Kind}" ContentTemplate="{StaticResource Tmpl.CoverPlaceholder}" />
-                        <Image Stretch="UniformToFill" i:Img.Size="300" i:Img.Path="{Binding CoverPath}" />
+                <!-- the picture on top: click to pick another, the arrows switch it, drop a picture on it to use that one -->
+                <Grid x:Name="CoverBox" VerticalAlignment="Top" Margin="0,4,20,0" Width="96" Height="96" i:ItemDrop.Command="{Binding CoverDropCommand}"
+                      DragOver="OnCoverDragOver" DragLeave="OnCoverDragLeave" Drop="OnCoverDrop">
+                    <Button Style="{StaticResource Btn.Bare}" Command="{Binding ToggleCoverPickerCommand}" Focusable="False"
+                            ToolTip="The picture on top: click to change it, or drop a picture here">
+                        <Grid Width="96" Height="96" i:Clip.CornerRadius="16">
+                            <ContentPresenter Content="{Binding Entry.Kind}" ContentTemplate="{StaticResource Tmpl.CoverPlaceholder}" />
+                            <Image Stretch="UniformToFill" i:Img.Size="300" i:Img.Path="{Binding CoverPath}" />
+                        </Grid>
+                    </Button>
+                    <Border CornerRadius="16" BorderThickness="2.5" BorderBrush="{DynamicResource B.Accent}" Background="{DynamicResource B.AccentSofter}" IsHitTestVisible="False">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding (i:ItemDrop.IsOver), ElementName=CoverBox}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <Grid VerticalAlignment="Bottom" Margin="5">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasCoverChoices}" Value="True" />
+                                            <Condition Binding="{Binding IsMouseOver, ElementName=CoverBox}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Button Style="{StaticResource CoverNav}" HorizontalAlignment="Left" Command="{Binding PrevCoverCommand}" ToolTip="Previous picture">
+                            <TextBlock Style="{StaticResource T.Icon}" FontSize="9" Text="&#xE76B;" Foreground="White" />
+                        </Button>
+                        <Button Style="{StaticResource CoverNav}" HorizontalAlignment="Right" Command="{Binding NextCoverCommand}" ToolTip="Next picture">
+                            <TextBlock Style="{StaticResource T.Icon}" FontSize="9" Text="&#xE76C;" Foreground="White" />
+                        </Button>
                     </Grid>
-                </Button>
+                    <Popup IsOpen="{Binding IsCoverPickerOpen}" StaysOpen="False" Placement="Bottom" PlacementTarget="{Binding ElementName=CoverBox}"
+                           AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="4">
+                        <Border Style="{StaticResource Popup.Panel}" Width="372" Padding="14,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CoverCounter}" Style="{StaticResource T.Faint}" FontSize="11.5" VerticalAlignment="Center" />
+                                    <TextBlock Text="PICTURE ON TOP" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <Grid Height="210" i:Clip.CornerRadius="10" Background="{DynamicResource B.Placeholder}">
+                                    <Grid Visibility="{Binding CoverPath, Converter={StaticResource NullVisInv}}">
+                                        <ContentPresenter Content="{Binding Entry.Kind}" ContentTemplate="{StaticResource Tmpl.CoverPlaceholder}" />
+                                    </Grid>
+                                    <Image Stretch="Uniform" i:Img.Size="800" i:Img.Path="{Binding CoverPath}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Button Style="{StaticResource CoverNav}" Width="30" Height="30" HorizontalAlignment="Left" Margin="8,0,0,0" Command="{Binding PrevCoverCommand}"
+                                            ToolTip="Previous picture" Visibility="{Binding HasCoverChoices, Converter={StaticResource BoolVis}}">
+                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE76B;" Foreground="White" />
+                                    </Button>
+                                    <Button Style="{StaticResource CoverNav}" Width="30" Height="30" HorizontalAlignment="Right" Margin="0,0,8,0" Command="{Binding NextCoverCommand}"
+                                            ToolTip="Next picture" Visibility="{Binding HasCoverChoices, Converter={StaticResource BoolVis}}">
+                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE76C;" Foreground="White" />
+                                    </Button>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding CoverPictures}" Margin="-3,8,-3,0" Visibility="{Binding HasCoverChoices, Converter={StaticResource BoolVis}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:AssetItem}">
+                                            <Button x:Name="thumb" Style="{StaticResource Btn.Bare}" Margin="3" Cursor="Hand" ToolTip="{Binding FileName}"
+                                                    Command="{Binding DataContext.PickCoverCommand, ElementName=Self}" CommandParameter="{Binding}">
+                                                <Border x:Name="frame" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" Opacity="0.75">
+                                                    <Grid Width="48" Height="48" i:Clip.CornerRadius="5" Background="{DynamicResource B.Placeholder}">
+                                                        <Image Stretch="UniformToFill" i:Img.Size="120" i:Img.Path="{Binding Path}" />
+                                                    </Grid>
+                                                </Border>
+                                            </Button>
+                                            <DataTemplate.Triggers>
+                                                <Trigger SourceName="thumb" Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="frame" Property="Opacity" Value="1" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsCover}" Value="True">
+                                                    <Setter TargetName="frame" Property="Opacity" Value="1" />
+                                                    <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Style="{StaticResource Btn.Ghost}" MinHeight="30" Padding="10,0" Margin="0,0,6,0" Command="{Binding ViewCoverCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE890;" Margin="0,0,7,0" />
+                                            <TextBlock Text="View large" FontSize="12.5" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource Btn.Ghost}" MinHeight="30" Padding="10,0" Margin="0,0,6,0" Command="{Binding PullOutCoverCommand}"
+                                            ToolTip="The pictures in their own window, to keep in view while you work elsewhere">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8A7;" Margin="0,0,7,0" />
+                                            <TextBlock Text="Pull out" FontSize="12.5" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource Btn.Ghost}" MinHeight="30" Padding="10,0" Command="{Binding CoverToGalleryCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8B9;" Margin="0,0,7,0" />
+                                            <TextBlock Text="Gallery" FontSize="12.5" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="2,10,0,0"
+                                           Text="Click a picture to put it on top · or drop a picture on the cover (from the gallery, the Scrambles or Explorer)" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
                 <StackPanel Grid.Column="1">
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
                         <Border Style="{StaticResource Pill}" Background="{Binding Kind.Color, Converter={StaticResource HexBrush}, ConverterParameter=0.14}" Margin="0,0,10,0">
@@ -72,7 +208,7 @@
                     </StackPanel>
                     <TextBox Style="{StaticResource TextBox.Inline}" Text="{Binding TitleText, UpdateSourceTrigger=LostFocus}" FontSize="28" FontWeight="SemiBold"
                              FontFamily="{DynamicResource F.Display}" Margin="-5,0,0,0" i:InputBehavior.CommitOnEnter="True" i:Hint.Text="Untitled"
-                             HorizontalAlignment="Stretch" MaxWidth="900" />
+                             HorizontalAlignment="Stretch" MaxWidth="900" TextWrapping="Wrap" />
                     <TextBox Style="{StaticResource TextBox.Inline}" Text="{Binding Summary, UpdateSourceTrigger=PropertyChanged}" FontSize="14"
                              Foreground="{DynamicResource B.TextMuted}" Margin="-5,0,0,0" i:Hint.Text="One-line summary — who or what is this, in a sentence?"
                              TextWrapping="Wrap" MaxWidth="900" />
@@ -149,6 +285,8 @@
                 </StackPanel>
                 <!-- actions -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,2,0,0">
+                    <Button Style="{StaticResource Btn.Icon}" Content="&#xE8A7;" Command="{Binding PullOutEntryCommand}"
+                            ToolTip="Pull out: this entry's sheet (picture, fields, notes) in its own window, to keep in view while you work" />
                     <ToggleButton Style="{StaticResource Toggle.Icon}" Content="&#xE718;" IsChecked="{Binding IsPinned}" ToolTip="Pin" />
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE8EF;" ToolTip="Stamp it (date, time, name, approval…)"
                             i:MenuBehavior.Source="{Binding StampMenuSource}" i:MenuBehavior.OpenOnClick="True" />

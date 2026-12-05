@@ -140,7 +140,7 @@ public static class StoryActions
         if (!AppServices.Try(() => backup = Ledger.DeleteCard(card.Id), "Could not delete the card") || backup == null) return;
         var b = backup;
         var title = string.IsNullOrWhiteSpace(card.Title) ? StoryCardKinds.Get(card.Kind).Name : card.Title;
-        Toasts.Undoable($"Deleted “{TextUtil.Truncate(title, 40)}”", () => AppServices.Try(() => Ledger.RestoreCard(b), "Could not bring the card back"));
+        Toasts.Deleted($"Deleted “{TextUtil.Truncate(title, 40)}”", () => AppServices.Try(() => Ledger.RestoreCard(b), "Could not bring the card back"));
     }
 
     /// <summary>Shows the card in its project's Story tab.</summary>
@@ -517,7 +517,8 @@ public sealed partial class StoryViewModel : ObservableObject
         var title = lane.Title;
         if (!AppServices.Try(() => Ledger.DeleteLane(lane.Lane.Id, deleteCards: false), "Could not delete the lane")) return;
         Reload();
-        Toasts.Info(lane.Count == 0 ? $"Deleted the lane “{title}”" : $"Deleted the lane “{title}”: its cards moved to the lane before it");
+        if (!AppServices.Settings.QuietDeletes)
+            Toasts.Info(lane.Count == 0 ? $"Deleted the lane “{title}”" : $"Deleted the lane “{title}”: its cards moved to the lane before it");
     }
 
     async Task DeleteLaneWithCardsAsync(StoryLaneItem lane)
@@ -940,7 +941,7 @@ public sealed partial class StoryViewModel : ObservableObject
         var label = link.Label;
         if (!AppServices.Try(() => Ledger.Disconnect(link.ConnectionId), "Could not remove the connection")) return;
         Reload();
-        Toasts.Undoable("Removed the connection", () => AppServices.Try(() => Ledger.Connect(from, to, label), "Could not bring it back"));
+        Toasts.Deleted("Removed the connection", () => AppServices.Try(() => Ledger.Connect(from, to, label), "Could not bring it back"));
     }
 
     [RelayCommand]

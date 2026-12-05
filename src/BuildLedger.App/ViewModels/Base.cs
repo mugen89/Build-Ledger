@@ -223,9 +223,27 @@ public sealed partial class OptionItem : ObservableObject
 
 public static class KindOptions
 {
-    public static IReadOnlyList<OptionItem> Entries(bool includePrompt = true) =>
-        EntryKinds.All.Where(k => includePrompt || k.Id != EntryKinds.Prompt)
+    /// <summary>The kinds an entry can have: the built-in ones, and the project's own sections.</summary>
+    public static IReadOnlyList<OptionItem> Entries(string? projectId = null, bool includePrompt = true) =>
+        EntryKinds.ForProject(projectId).Where(k => includePrompt || k.Id != EntryKinds.Prompt)
             .Select(k => new OptionItem(k.Id, k.Singular, k.Glyph, k.Color)).ToList();
+
+    /// <summary>
+    /// Brings a kind list in line with a project (its own sections come and go). The selection moves to Note first
+    /// when its kind is going away, so the list never pushes an empty selection.
+    /// </summary>
+    public static void Follow(System.Collections.ObjectModel.ObservableCollection<OptionItem> kinds, string? projectId,
+        Func<OptionItem?> selected, Action<OptionItem> select)
+    {
+        var want = Entries(projectId);
+        if (want.Select(k => k.Id).SequenceEqual(kinds.Select(k => k.Id))) return;
+        var wanted = want.Select(k => k.Id).ToHashSet();
+        if (selected() is not { } current || !wanted.Contains(current.Id)) select(kinds.First(k => k.Id == EntryKinds.Note));
+        for (int i = kinds.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(kinds[i].Id)) kinds.RemoveAt(i);
+        foreach (var k in want)
+            if (kinds.All(x => x.Id != k.Id)) kinds.Add(k);
+    }
 
     public static IReadOnlyList<OptionItem> StatusList() =>
         Statuses.All.Select(s => new OptionItem(s.Id, s.Name, null, s.Color)).ToList();

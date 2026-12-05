@@ -234,9 +234,7 @@ public sealed partial class BoardViewModel : ObservableObject
     {
         Project = project;
         Kind = kind;
-        foreach (var k in EntryKinds.All)
-            KindFilters.Add(new OptionItem(k.Id, k.Plural, k.Glyph, k.Color) { IsSelected = k.Id != EntryKinds.Prompt });
-        foreach (var f in KindFilters) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OptionItem.IsSelected)) Reload(); };
+        foreach (var k in EntryKinds.ForProject(project.Id)) AddKindFilter(k);
         _noteTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _noteTimer.Tick += (_, _) => { _noteTimer.Stop(); SaveNotes(); };
         // The story flow shows every card by itself and shares the Story tab with the brainstorm panel: its tray starts closed.
@@ -287,8 +285,26 @@ public sealed partial class BoardViewModel : ObservableObject
 
     // ------------------------------------------------------------------ loading
 
+    void AddKindFilter(KindInfo k)
+    {
+        var f = new OptionItem(k.Id, k.Plural, k.Glyph, k.Color) { IsSelected = k.Id != EntryKinds.Prompt };
+        f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OptionItem.IsSelected)) Reload(); };
+        KindFilters.Add(f);
+    }
+
+    /// <summary>The project's own sections come and go: their filters follow.</summary>
+    void SyncKindFilters()
+    {
+        var kinds = EntryKinds.ForProject(Project.Id);
+        for (int i = KindFilters.Count - 1; i >= 0; i--)
+            if (kinds.All(k => k.Id != KindFilters[i].Id)) KindFilters.RemoveAt(i);
+        foreach (var k in kinds)
+            if (KindFilters.All(f => f.Id != k.Id)) AddKindFilter(k);
+    }
+
     public void Reload()
     {
+        SyncKindFilters();
         SavePositions();
         foreach (var e in Edges) e.Detach();
         Edges.Clear();
@@ -320,7 +336,7 @@ public sealed partial class BoardViewModel : ObservableObject
         var allEntries = Ledger.GetProjectEntries(Project.Id);
         var shownEntries = allEntries.Where(e => kinds.Contains(e.Kind) || IsStory).ToList();
         bool autoEntries = board.AutoEntries && !IsStory;
-        var colOf = EntryKinds.All.Select((k, i) => (k.Id, i)).ToDictionary(t => t.Id, t => t.i);
+        var colOf = EntryKinds.ForProject(Project.Id).Select((k, i) => (k.Id, i)).ToDictionary(t => t.Id, t => t.i);
         var nextY = new Dictionary<string, double>();
         var onBoardEntries = new List<Entry>();
         foreach (var c in EntryCard.Build(shownEntries.Where(e => placements.TryGetValue(e.Id, out var p) ? !p.Hidden : autoEntries)))
@@ -633,7 +649,9 @@ public sealed partial class BoardViewModel : ObservableObject
                 Place(c.Id, ItemTypes.Entry, p);
                 break;
             case AssetItem a:
-                Place(a.Id, ItemTypes.Asset, p);
+                // A selection lands as a little cascade.
+                var group = a.Group;
+                for (int i = 0; i < group.Count; i++) Place(group[i].Id, ItemTypes.Asset, new Point(p.X + i * 28, p.Y + i * 28));
                 break;
             case StoryCardItem s:
                 Place(s.Id, ItemTypes.Card, p);
@@ -686,7 +704,7 @@ public sealed partial class BoardViewModel : ObservableObject
         _unsaved.Remove(item);
         if (!AppServices.Try(() => Ledger.RemoveFromBoard(boardId, item.Id, item.Type), "Could not take it off the board")) return;
         Reload();
-        AppServices.Toasts.Undoable($"Put “{TextUtil.Truncate(item.DisplayTitle, 40)}” back in the tray", () =>
+        AppServices.Toasts.Deleted($"Put “{TextUtil.Truncate(item.DisplayTitle, 40)}” back in the tray", () =>
         {
             if (AppServices.Try(() => Ledger.PlaceOnBoard(boardId, back.ItemId, back.ItemType, back.X, back.Y, back.Width), "Could not put it back"))
                 Reload();
@@ -713,7 +731,7 @@ public sealed partial class BoardViewModel : ObservableObject
         Items.Remove(item);
         IsEmpty = Items.Count == 0;
         if (!string.IsNullOrWhiteSpace(snapshot.Text))
-            AppServices.Toasts.Undoable("Sticky note deleted", () =>
+            AppServices.Toasts.Deleted("Sticky note deleted", () =>
             {
                 if (AppServices.Try(() => Ledger.CreateBoardNote(board, snapshot.X, snapshot.Y, snapshot.Text, snapshot.Color, snapshot.Width), "Could not restore the note"))
                     Reload();
@@ -904,8 +922,9 @@ public sealed partial class BoardViewModel : ObservableObject
             return;
         var lanes = Ledger.GetLanes(Project.Id).Select((l, i) => (l.Id, i)).ToDictionary(t => t.Id, t => t.i);
         var nextY = new Dictionary<int, double>();
-        var colOf = EntryKinds.All.Select((k, i) => (k.Id, i)).ToDictionary(t => t.Id, t => t.i);
-        int assetCol = EntryKinds.All.Count, cardCol = assetCol + 1;
+        var kindList = EntryKinds.ForProject(Project.Id);
+        var colOf = kindList.Select((k, i) => (k.Id, i)).ToDictionary(t => t.Id, t => t.i);
+        int assetCol = kindList.Count, cardCol = assetCol + 1;
         foreach (var item in Items.Where(i => !i.IsNote).OrderBy(i => i.Card?.Entry.SortOrder ?? i.StoryCard?.Card.SortOrder ?? 0))
         {
             int col;

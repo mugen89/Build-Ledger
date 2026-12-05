@@ -99,6 +99,27 @@ internal static class Schema
         CREATE INDEX IF NOT EXISTS ix_story_panels_entry ON story_panels(entry_id, sort_order);
         """;
 
+    /// <summary>v3: sections a project adds to the built-in ones (Scenes, Quests…).</summary>
+    public const string V3 = """
+        CREATE TABLE IF NOT EXISTS sections (
+            id               TEXT PRIMARY KEY,
+            project_id       TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            singular         TEXT NOT NULL,
+            plural           TEXT NOT NULL,
+            folder           TEXT NOT NULL,
+            glyph            TEXT NOT NULL DEFAULT '',
+            color            TEXT NOT NULL DEFAULT '',
+            description      TEXT NOT NULL DEFAULT '',
+            collections_json TEXT NOT NULL DEFAULT '[]',
+            parts_json       TEXT NOT NULL DEFAULT '[]',
+            fields_json      TEXT NOT NULL DEFAULT '[]',
+            sort_order       INTEGER NOT NULL DEFAULT 0,
+            created_at       INTEGER NOT NULL,
+            updated_at       INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_sections_project ON sections(project_id, sort_order);
+        """;
+
     /// <summary>
     /// v2 data step: every project gets a "Main board" that keeps showing all its entries, and takes over
     /// the positions and sticky notes of the single v1 board.

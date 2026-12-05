@@ -4,6 +4,31 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+### Added
+
+- **Sections of your own** in a project, such as Scenes, Quests or Factions. Click *Add section* in the sidebar, the *+ Section* button on the project page or the card at the end of the overview:
+  - Start from a ready-made section (Scenes, Quests, Factions, Creatures, Vehicles, Levels, Chapters, Lore), from a section of another project, or from scratch.
+  - Pick its name, icon and color, and the parts its entries have: details (a spec sheet with fields), notes, gallery, storyboard, AI prompts and history. Choose the part an entry opens on.
+  - Give it its own fields (drag to reorder, tick *Long text* for paragraphs) and gallery folders.
+  - A section belongs to its project and has a folder of its own in the project folder. Right-click it in the sidebar to add an entry, edit it, reorder it or delete it. Deleting a section keeps its entries as notes, and Undo brings it back.
+- **Selecting in galleries**: click a picture to select it, Ctrl+click, Shift+click or drag a box to select more, and Ctrl+A to select all. A selection drags, moves, copies, pulls out and deletes as a group. Double-click (or Enter) opens a picture.
+- **Deleting in galleries**: Del, the *Delete* button on the selection bar, or the menu. Pictures go to Discards, and Undo (or Ctrl+Z) brings them back.
+- **Moving pictures between tabs and folders** in a gallery: drag them onto a tab (Art, References…) or a folder, or use *Move to*. Open a folder to see what is inside it, and go back up.
+- **Reference windows**: pull pictures, or a whole entry, out into a window of their own that stays on top of other apps while you draw or work elsewhere.
+  - Click the corner button on a picture, press P, or drag a picture out of the app and let go anywhere (on the desktop, over another app) to open the window right there.
+  - Browse with ← → or the strip of pictures (B), flip (F) or grey out (G) to check a drawing, zoom, make the window see-through, and choose whether it stays on top (T).
+  - The *Sheet* (S) shows an entry's picture with its fields and notes. Pull an entry out from its header or its menu.
+- **The picture on top of an entry**: click it to pick another from the gallery, use the arrows that show when you point at it, or drop a picture on it (from the gallery, the Scrambles or Explorer).
+- **Renaming pictures and files**: F2 or *Rename* in galleries, the lightbox and the Scrambles. The entry's notes follow the new name, so embedded pictures keep showing.
+- **Sections in the Scrambles**: group ideas and files with *New section*, then fold, rename, reorder or delete sections (what was in a deleted one stays, unsorted). Drag things between sections. Each section is a folder in `Vault\_Scrambles`.
+- **Quiet deleting** (the moon next to Discards in the sidebar, or Settings): no "are you sure?" and no "Deleted" notes for things that go to Discards, for when you are cleaning up. Ctrl+Z still brings back the last thing deleted.
+
+### Changed
+
+- Several selected pictures dropped on a board, a storyboard or the Scrambles all arrive (on a board, in a fanned-out pile).
+- Long entry titles wrap instead of being cut off.
+- The database format moves to v3 on first start (for project sections). A copy of the old file is kept in `Backups\`.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

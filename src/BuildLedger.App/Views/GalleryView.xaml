@@ -6,7 +6,7 @@
              xmlns:m="clr-namespace:BuildLedger.Core.Models;assembly=BuildLedger.Core"
              x:Name="Self">
     <UserControl.Resources>
-        <!-- A folder chip: also a drop target (files and folders move in, Explorer files are copied in). -->
+        <!-- A folder chip: also a drop target (files and folders move in, Explorer files are copied in); right-click for its menu. -->
         <Style x:Key="FolderChipItem" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -14,6 +14,9 @@
             <Setter Property="Margin" Value="0,0,6,6" />
             <Setter Property="AllowDrop" Value="True" />
             <Setter Property="i:ItemDrop.Command" Value="{Binding AcceptCommand}" />
+            <Setter Property="i:MenuBehavior.Source" Value="{Binding}" />
+            <Setter Property="ToolTip" Value="Drop files here to move them · right-click for more" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="900" />
             <EventSetter Event="DragOver" Handler="OnFolderDragOver" />
             <EventSetter Event="DragLeave" Handler="OnFolderDragLeave" />
             <EventSetter Event="Drop" Handler="OnFolderDrop" />
@@ -65,9 +68,18 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- a button of the selection bar: glyph + word -->
+        <Style x:Key="BarBtn" TargetType="Button" BasedOn="{StaticResource Btn.Ghost}">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="1,0" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
     </UserControl.Resources>
 
-    <Grid>
+    <!-- Focusable so the gallery's keys work after a click: Del, F2, Ctrl+A, Enter, arrows, Esc, P, Ctrl+C. -->
+    <Grid x:Name="Root" Focusable="True" FocusVisualStyle="{x:Null}" PreviewKeyDown="OnKey">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -106,7 +118,7 @@
 
         <!-- folder bar: where you are, and the folder's actions -->
         <Border Grid.Row="1" Margin="40,2,28,6" Padding="6,4,6,4" CornerRadius="10" Background="{DynamicResource B.Surface}" BorderBrush="{DynamicResource B.Border}"
-                BorderThickness="1" Visibility="{Binding IsInFolder, Converter={StaticResource BoolVis}}">
+                BorderThickness="1" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding FolderSummary}" Style="{StaticResource T.Faint}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -116,11 +128,11 @@
                             <TextBlock Text="Open in Explorer" FontSize="12" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="Folder: rename, move, delete" Margin="2,0,0,0"
-                            i:MenuBehavior.Source="{Binding FolderMenuSource}" i:MenuBehavior.OpenOnClick="True"
-                            Visibility="{Binding CanEditFolder, Converter={StaticResource BoolVis}}" />
+                    <Button Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="Folder: new folder, rename, move, delete" Margin="2,0,0,0"
+                            i:MenuBehavior.Source="{Binding FolderMenuSource}" i:MenuBehavior.OpenOnClick="True" />
                 </StackPanel>
-                <Button DockPanel.Dock="Left" Style="{StaticResource Btn.IconSm}" Content="&#xE74A;" Command="{Binding GoUpCommand}" ToolTip="Up one level" Margin="0,0,6,0" />
+                <Button DockPanel.Dock="Left" Style="{StaticResource Btn.IconSm}" Content="&#xE74A;" Command="{Binding GoUpCommand}" ToolTip="Up one level" Margin="0,0,6,0"
+                        Visibility="{Binding IsInFolder, Converter={StaticResource BoolVis}}" />
                 <ItemsControl ItemsSource="{Binding Crumbs}" VerticalAlignment="Center" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -133,7 +145,7 @@
                                 <TextBlock x:Name="sep" Style="{StaticResource T.Icon}" FontSize="8" Text="&#xE76C;" Margin="4,1,4,0" Foreground="{DynamicResource B.TextFaint}" />
                                 <Border Style="{StaticResource FolderDrop}" CornerRadius="7" i:ItemDrop.Command="{Binding AcceptCommand}"
                                         DragOver="OnFolderDragOver" DragLeave="OnFolderDragLeave" Drop="OnFolderDrop">
-                                    <Button x:Name="crumb" Style="{StaticResource Btn.Bare}" Cursor="Hand"
+                                    <Button x:Name="crumb" Style="{StaticResource Btn.Bare}" Cursor="Hand" i:MenuBehavior.Source="{Binding}"
                                             Command="{Binding DataContext.GoToCrumbCommand, ElementName=Self}" CommandParameter="{Binding}">
                                         <StackPanel Orientation="Horizontal" Margin="6,3">
                                             <TextBlock Style="{StaticResource T.Icon}" FontSize="11.5" Text="{Binding Glyph}" Margin="0,0,7,0" Foreground="{DynamicResource B.Accent}"
@@ -157,9 +169,12 @@
             </DockPanel>
         </Border>
 
-        <!-- files -->
-        <ScrollViewer Grid.Row="2" Style="{StaticResource PageScroll}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
-            <StackPanel Margin="40,8,28,40">
+        <!-- files: click selects, a box drawn on the empty space selects several, double-click opens -->
+        <ScrollViewer x:Name="Scroller" Grid.Row="2" Style="{StaticResource PageScroll}" Background="Transparent"
+                      Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}"
+                      PreviewMouseLeftButtonDown="OnScrollerDown" PreviewMouseMove="OnScrollerMove" PreviewMouseLeftButtonUp="OnScrollerUp"
+                      LostMouseCapture="OnScrollerLostCapture">
+            <StackPanel x:Name="FilesPanel" Margin="40,8,28,96">
                 <!-- sub folders -->
                 <ItemsControl ItemsSource="{Binding Folders}" i:DragReorder.DragOut="True" Visibility="{Binding Folders.Count, Converter={StaticResource CountVis}}">
                     <ItemsControl.ItemsPanel>
@@ -172,7 +187,8 @@
                             <Border Style="{StaticResource FolderDrop}" Margin="0,0,10,10" i:ItemDrop.Command="{Binding AcceptCommand}"
                                     DragOver="OnFolderDragOver" DragLeave="OnFolderDragLeave" Drop="OnFolderDrop">
                                 <Button Style="{StaticResource Btn.Card}" Width="236" HorizontalContentAlignment="Stretch" ToolTip="{Binding Path}" ToolTipService.InitialShowDelay="900"
-                                        Command="{Binding DataContext.OpenSubfolderCommand, ElementName=Self}" CommandParameter="{Binding}" i:MenuBehavior.Source="{Binding}">
+                                        Command="{Binding DataContext.OpenSubfolderCommand, ElementName=Self}" CommandParameter="{Binding}" i:MenuBehavior.Source="{Binding}"
+                                        PreviewMouseLeftButtonDown="OnTileDown" Focusable="False">
                                     <DockPanel Margin="9,9,12,9">
                                         <Grid DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,11,0">
                                             <Border CornerRadius="9" Background="{DynamicResource B.AccentSofter}">
@@ -198,8 +214,8 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <ItemsControl ItemsSource="{Binding Items}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.Horizontal="True" i:DragReorder.DragOut="True"
-                              Margin="0,4,0,0">
+                <ItemsControl x:Name="ItemsHost" ItemsSource="{Binding Items}" i:DragReorder.Command="{Binding ReorderCommand}" i:DragReorder.Horizontal="True"
+                              i:DragReorder.DragOut="True" Margin="0,4,0,0" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -207,62 +223,111 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:AssetItem}">
-                            <Button x:Name="card" Style="{StaticResource Btn.Card}" Width="{Binding DataContext.ThumbSize, ElementName=Self}" Margin="0,0,12,12"
-                                    Command="{Binding DataContext.OpenCommand, ElementName=Self}" CommandParameter="{Binding}" i:MenuBehavior.Source="{Binding}"
-                                    ToolTip="{Binding FileName}" ToolTipService.InitialShowDelay="900">
-                                <StackPanel>
-                                    <Grid Height="{Binding DataContext.ThumbSize, ElementName=Self}" i:Clip.CornerRadius="11" Background="{DynamicResource B.Placeholder}">
-                                        <!-- non-image files -->
-                                        <StackPanel x:Name="fileIcon" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
-                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="30" Text="{Binding Glyph}" Foreground="{DynamicResource B.TextMuted}" />
-                                            <TextBlock Text="{Binding Extension}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource B.TextFaint}" HorizontalAlignment="Center" Margin="0,8,0,0" />
-                                        </StackPanel>
-                                        <Image x:Name="img" Stretch="UniformToFill" i:Img.Size="400" i:Img.Path="{Binding Path}" />
-                                        <!-- badges -->
-                                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" CornerRadius="6" Padding="6,2" Background="#B0000000"
-                                                Visibility="{Binding IsCover, Converter={StaticResource BoolVis}}">
-                                            <TextBlock Text="COVER" FontSize="9.5" FontWeight="Bold" Foreground="White" />
-                                        </Border>
-                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" CornerRadius="6" Padding="5,2" Background="#C0B91C1C"
-                                                Visibility="{Binding Exists, Converter={StaticResource BoolVisInv}}" ToolTip="The file is missing from the vault folder">
-                                            <TextBlock Text="MISSING" FontSize="9.5" FontWeight="Bold" Foreground="White" />
-                                        </Border>
-                                        <ItemsControl ItemsSource="{Binding Stamps}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6,0,6,0">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate DataType="{x:Type m:Stamp}">
-                                                    <Border CornerRadius="4" BorderThickness="1.5" Padding="5,0,6,1" Margin="0,0,4,6" Background="#D0101010"
-                                                            BorderBrush="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" RenderTransformOrigin="0.5,0.5">
-                                                        <Border.RenderTransform>
-                                                            <RotateTransform Angle="-2" />
-                                                        </Border.RenderTransform>
-                                                        <TextBlock FontSize="9.5" FontWeight="Bold" Text="{Binding Text, Converter={StaticResource Upper}}"
-                                                                   Foreground="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" />
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Grid>
-                                    <StackPanel x:Name="caption" Margin="10,7,10,9">
-                                        <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock x:Name="sub" Style="{StaticResource T.Faint}" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Details}" />
+                            <Grid x:Name="cardRoot" Width="{Binding DataContext.ThumbSize, ElementName=Self}" Margin="0,0,12,12">
+                                <Button x:Name="card" Style="{StaticResource Btn.Card}" Focusable="False" i:MenuBehavior.Source="{Binding}"
+                                        PreviewMouseLeftButtonDown="OnCardDown" PreviewMouseLeftButtonUp="OnCardUp" PreviewMouseRightButtonDown="OnCardRightDown"
+                                        ToolTip="{Binding FileName}" ToolTipService.InitialShowDelay="900">
+                                    <StackPanel>
+                                        <Grid Height="{Binding DataContext.ThumbSize, ElementName=Self}" i:Clip.CornerRadius="11" Background="{DynamicResource B.Placeholder}">
+                                            <!-- non-image files -->
+                                            <StackPanel x:Name="fileIcon" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                                                <TextBlock Style="{StaticResource T.Icon}" FontSize="30" Text="{Binding Glyph}" Foreground="{DynamicResource B.TextMuted}" />
+                                                <TextBlock Text="{Binding Extension}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource B.TextFaint}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+                                            </StackPanel>
+                                            <Image x:Name="img" Stretch="UniformToFill" i:Img.Size="400" i:Img.Path="{Binding Path}" />
+                                            <!-- badges -->
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="7" CornerRadius="6" Padding="6,2" Background="#B0000000"
+                                                    Visibility="{Binding IsCover, Converter={StaticResource BoolVis}}">
+                                                <TextBlock Text="COVER" FontSize="9.5" FontWeight="Bold" Foreground="White" />
+                                            </Border>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" CornerRadius="6" Padding="5,2" Background="#C0B91C1C"
+                                                    Visibility="{Binding Exists, Converter={StaticResource BoolVisInv}}" ToolTip="The file is missing from the vault folder">
+                                                <TextBlock Text="MISSING" FontSize="9.5" FontWeight="Bold" Foreground="White" />
+                                            </Border>
+                                            <ItemsControl ItemsSource="{Binding Stamps}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6,0,6,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type m:Stamp}">
+                                                        <Border CornerRadius="4" BorderThickness="1.5" Padding="5,0,6,1" Margin="0,0,4,6" Background="#D0101010"
+                                                                BorderBrush="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" RenderTransformOrigin="0.5,0.5">
+                                                            <Border.RenderTransform>
+                                                                <RotateTransform Angle="-2" />
+                                                            </Border.RenderTransform>
+                                                            <TextBlock FontSize="9.5" FontWeight="Bold" Text="{Binding Text, Converter={StaticResource Upper}}"
+                                                                       Foreground="{Binding Color, Converter={StaticResource HexBrushOrAccent}}" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                        <Grid x:Name="caption" Margin="10,7,10,9">
+                                            <StackPanel x:Name="captionText">
+                                                <TextBlock Text="{Binding Display}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="sub" Style="{StaticResource T.Faint}" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Details}" />
+                                            </StackPanel>
+                                            <!-- F2: the file name, edited right here (Enter keeps it, Esc cancels) -->
+                                            <TextBox x:Name="renameBox" Visibility="Collapsed" FontSize="12.5" Padding="5,3" MinHeight="0"
+                                                     Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}"
+                                                     i:InlineEdit.IsEnabled="True" i:InlineEdit.Parameter="{Binding}"
+                                                     i:InlineEdit.Commit="{Binding DataContext.CommitRenameCommand, ElementName=Self}"
+                                                     i:InlineEdit.Cancel="{Binding DataContext.CancelRenameCommand, ElementName=Self}" />
+                                        </Grid>
                                     </StackPanel>
-                                </StackPanel>
-                            </Button>
+                                </Button>
+                                <!-- picked: a ring around the card -->
+                                <Border x:Name="ring" CornerRadius="13" BorderThickness="2.5" BorderBrush="{DynamicResource B.Accent}" Margin="-2"
+                                        IsHitTestVisible="False" Visibility="Collapsed" />
+                                <!-- the tick: adds or removes the file from the selection -->
+                                <Border x:Name="tick" Width="22" Height="22" CornerRadius="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                                        Background="#59000000" BorderBrush="#E6FFFFFF" BorderThickness="1.5" Cursor="Hand" Opacity="0"
+                                        i:DragReorder.Ignore="True" MouseLeftButtonDown="OnTickDown" ToolTip="Select (or Ctrl+click the card)">
+                                    <TextBlock x:Name="tickGlyph" Style="{StaticResource T.Icon}" FontSize="11" Text="&#xE73E;" Foreground="White" Visibility="Collapsed" />
+                                </Border>
+                                <!-- pull out: click for a reference window, or drag it out of the app -->
+                                <Border x:Name="pull" Width="26" Height="26" CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7"
+                                        Background="#A6000000" Cursor="Hand" Opacity="0" i:PullOut.Item="{Binding}"
+                                        ToolTip="Pull out: click for a reference window, or drag it anywhere outside the app (P)">
+                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8A7;" Foreground="White" />
+                                </Border>
+                            </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsImage}" Value="False">
                                     <Setter TargetName="fileIcon" Property="Visibility" Value="Visible" />
                                     <Setter TargetName="img" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="pull" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Exists}" Value="False">
+                                    <Setter TargetName="pull" Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding DataContext.IsAll, ElementName=Self}" Value="True">
                                     <Setter TargetName="sub" Property="Text" Value="{Binding FolderText}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding DataContext.ShowCaptions, ElementName=Self}" Value="False">
                                     <Setter TargetName="caption" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding DataContext.HasSelection, ElementName=Self}" Value="True">
+                                    <Setter TargetName="tick" Property="Opacity" Value="0.9" />
+                                </DataTrigger>
+                                <Trigger SourceName="cardRoot" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="tick" Property="Opacity" Value="1" />
+                                    <Setter TargetName="pull" Property="Opacity" Value="1" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter TargetName="ring" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="tick" Property="Opacity" Value="1" />
+                                    <Setter TargetName="tick" Property="Background" Value="{DynamicResource B.Accent}" />
+                                    <Setter TargetName="tick" Property="BorderBrush" Value="{DynamicResource B.Accent}" />
+                                    <Setter TargetName="tickGlyph" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="tickGlyph" Property="Foreground" Value="{DynamicResource B.AccentText}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                    <Setter TargetName="caption" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="captionText" Property="Visibility" Value="Hidden" />
+                                    <Setter TargetName="renameBox" Property="Visibility" Value="Visible" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -281,9 +346,70 @@
                 </Button>
                 <TextBlock Style="{StaticResource T.Muted}" Text="No files match." Visibility="{Binding NoMatches, Converter={StaticResource BoolVis}}" />
                 <TextBlock Style="{StaticResource T.Faint}" Margin="0,10,0,0" TextWrapping="Wrap"
-                           Text="Drag to reorder · drop on a folder or chip to move · drag out to Explorer, the Scrambles or into [[notes]] · right-click for cover, stamps, tags, rename, move" />
+                           Text="Click to select · Ctrl or Shift+click, or drag a box, for more · double-click opens · Del deletes · F2 renames · drag onto a folder or chip to move, out to Explorer, the Scrambles or [[notes]] · the corner button pulls a picture out into its own window" />
             </StackPanel>
         </ScrollViewer>
+
+        <!-- the box drawn to select several files -->
+        <Canvas x:Name="BoxLayer" Grid.Row="2" IsHitTestVisible="False" ClipToBounds="True">
+            <Border x:Name="Box" Visibility="Collapsed" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource B.Accent}"
+                    Background="{DynamicResource B.AccentSofter}" Opacity="0.9" />
+        </Canvas>
+
+        <!-- selection bar -->
+        <Border Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,18" CornerRadius="14" Padding="6,5"
+                Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1"
+                Visibility="{Binding HasSelection, Converter={StaticResource BoolVis}}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.28" Direction="270" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Btn.IconSm}" Content="&#xE711;" Command="{Binding ClearSelectionCommand}" ToolTip="Clear the selection (Esc)"
+                        Focusable="False" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" FontSize="12.5" Margin="6,0,10,0" VerticalAlignment="Center" />
+                <Rectangle Width="1" Margin="0,4,6,4" Fill="{DynamicResource B.Border}" />
+                <Button Style="{StaticResource BarBtn}" Command="{Binding OpenSelectionCommand}" ToolTip="View (Enter)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE890;" Margin="0,0,7,0" />
+                        <TextBlock Text="View" FontSize="12.5" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarBtn}" Command="{Binding PullOutSelectionCommand}" ToolTip="Pull the pictures out into a reference window (P)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8A7;" Margin="0,0,7,0" />
+                        <TextBlock Text="Pull out" FontSize="12.5" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarBtn}" i:MenuBehavior.Source="{Binding MoveMenuSource}" i:MenuBehavior.OpenOnClick="True"
+                        ToolTip="Move to another folder or entry (or drag them onto a folder chip)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8DE;" Margin="0,0,7,0" />
+                        <TextBlock Text="Move to" FontSize="12.5" />
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="8" Text="&#xE70D;" Margin="6,1,0,0" Opacity="0.7" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarBtn}" Command="{Binding RenameSelectionCommand}" ToolTip="Rename (F2)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE8AC;" Margin="0,0,7,0" />
+                        <TextBlock Text="Rename" FontSize="12.5" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarBtn}" Command="{Binding SaveSelectionCopiesCommand}" ToolTip="Save copies to a folder of your choice">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE74E;" Margin="0,0,7,0" />
+                        <TextBlock Text="Save copies" FontSize="12.5" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarBtn}" Command="{Binding DeleteSelectionCommand}" ToolTip="Delete (Del): to Discards, Ctrl+Z brings them back">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="12" Text="&#xE74D;" Margin="0,0,7,0" Foreground="{DynamicResource B.Danger}" />
+                        <TextBlock Text="Delete" FontSize="12.5" Foreground="{DynamicResource B.Danger}" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="More: tag, copy, select all" Margin="2,0,0,0" Focusable="False"
+                        VerticalAlignment="Center" i:MenuBehavior.Source="{Binding SelectionMenuSource}" i:MenuBehavior.OpenOnClick="True" />
+            </StackPanel>
+        </Border>
 
         <!-- empty -->
         <Button Grid.Row="2" Style="{StaticResource Btn.Dashed}" Margin="40,10,28,40" MinHeight="260" VerticalAlignment="Top" Command="{Binding ImportCommand}"

@@ -15,6 +15,12 @@ public interface IDragPayload
 {
     string? DragFilePath { get; }
     string? DragText { get; }
+
+    /// <summary>Every file the drag carries: several when a selection is dragged.</summary>
+    IReadOnlyList<string> DragFilePaths => DragFilePath is { } p ? [p] : [];
+
+    /// <summary>The items that travel together (a selection); just the dragged one by default.</summary>
+    IReadOnlyList<object> DragGroup => [this];
 }
 
 /// <summary>
@@ -58,6 +64,28 @@ public static class DragReorder
     public static bool GetIsEnabled(DependencyObject d) => (bool)d.GetValue(IsEnabledProperty);
     public static void SetIsEnabled(DependencyObject d, bool v) => d.SetValue(IsEnabledProperty, v);
 
+    /// <summary>A press on this element (and what is inside it) never starts a drag: a handle with its own job.</summary>
+    public static readonly DependencyProperty IgnoreProperty =
+        DependencyProperty.RegisterAttached("Ignore", typeof(bool), typeof(DragReorder), new PropertyMetadata(false));
+    public static bool GetIgnore(DependencyObject d) => (bool)d.GetValue(IgnoreProperty);
+    public static void SetIgnore(DependencyObject d, bool v) => d.SetValue(IgnoreProperty, v);
+
+    static bool IsIgnored(DependencyObject? d)
+    {
+        while (d != null)
+        {
+            if (GetIgnore(d)) return true;
+            d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    /// <summary>True while an item is being dragged out of any list.</summary>
+    public static bool IsDragging { get; private set; }
+
+    /// <summary>Counts drags started; a press followed by a drag is not a click (compare before and after).</summary>
+    public static int DragCount { get; private set; }
+
     sealed class State
     {
         public Point Start;
@@ -89,7 +117,7 @@ public static class DragReorder
         var ic = (ItemsControl)sender;
         var st = (State)ic.GetValue(StateProperty);
         st.Item = null;
-        if (e.OriginalSource is DependencyObject src && (Visuals.IsInsideTextInput(src) || IsInsideThumb(src))) return;
+        if (e.OriginalSource is DependencyObject src && (Visuals.IsInsideTextInput(src) || IsInsideThumb(src) || IsIgnored(src))) return;
         var container = ContainerAt(ic, e.OriginalSource as DependencyObject);
         if (container == null) return;
         st.Start = e.GetPosition(ic);
@@ -132,11 +160,16 @@ public static class DragReorder
         var data = new DataObject();
         data.SetData(Format, item);
         var effects = DragDropEffects.Move;
+        // A selection moves together: every member's card dims, and Explorer gets all of the files.
+        var dimmed = new List<UIElement>();
         if (item is IDragPayload payload)
         {
-            if (payload.DragFilePath != null && File.Exists(payload.DragFilePath))
+            var files = payload.DragFilePaths.Where(File.Exists).ToArray();
+            if (files.Length > 0)
             {
-                data.SetFileDropList(new StringCollection { payload.DragFilePath });
+                var list = new StringCollection();
+                list.AddRange(files);
+                data.SetFileDropList(list);
                 effects |= DragDropEffects.Copy;
             }
             if (payload.DragText != null)
@@ -144,18 +177,24 @@ public static class DragReorder
                 data.SetText(payload.DragText);
                 effects |= DragDropEffects.Copy;
             }
+            foreach (var member in payload.DragGroup)
+                if (!ReferenceEquals(member, item) && ic.ItemContainerGenerator.ContainerFromItem(member) is UIElement c) dimmed.Add(c);
         }
+        if (st.Container != null) dimmed.Add(st.Container);
         st.Dragging = true;
+        IsDragging = true;
+        DragCount++;
         try
         {
-            if (st.Container != null) st.Container.Opacity = 0.5;
+            foreach (var c in dimmed) c.Opacity = 0.5;
             DragDrop.DoDragDrop(ic, data, effects);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
         finally
         {
-            if (st.Container != null) st.Container.Opacity = 1;
+            foreach (var c in dimmed) c.Opacity = 1;
             st.Dragging = false;
+            IsDragging = false;
             st.Item = null;
             ClearAdorner(st);
         }

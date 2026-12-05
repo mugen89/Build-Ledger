@@ -187,6 +187,24 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource NavCount}" Text="{Binding DiscardCount}"
                                                Visibility="{Binding DiscardCount, Converter={StaticResource CountVis}}" />
+                                    <!-- quiet deleting: shown while on, or when the row is hovered -->
+                                    <ToggleButton x:Name="QuietToggle" DockPanel.Dock="Right" Content="&#xE708;" Width="22" Height="22"
+                                                  IsChecked="{Binding QuietDeletes}" Margin="4,0,0,0"
+                                                  ToolTip="Quiet deleting: no questions or notes when you delete (Ctrl+Z still undoes)">
+                                        <ToggleButton.Style>
+                                            <Style TargetType="ToggleButton" BasedOn="{StaticResource Toggle.IconSm}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding QuietDeletes}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ToggleButton.Style>
+                                    </ToggleButton>
                                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE74D;" />
                                     <TextBlock Text="Discards" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -235,7 +253,7 @@
                                                         <Border Style="{StaticResource DropTarget}" i:ItemDrop.Command="{Binding AcceptCommand}">
                                                             <Button Style="{StaticResource Btn.Nav}" Height="30" Padding="30,0,6,0" i:Btn.IsActive="{Binding IsActive}"
                                                                     Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}">
+                                                                    CommandParameter="{Binding}" i:MenuBehavior.Source="{Binding}">
                                                                 <DockPanel>
                                                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource T.Icon}" FontSize="12" Width="20" Margin="0,0,8,0"
                                                                                Text="{Binding Kind.Glyph}" Foreground="{Binding Kind.Color, Converter={StaticResource HexBrush}}" />
@@ -248,10 +266,19 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <Button x:Name="addSection" Style="{StaticResource Btn.Nav}" Height="26" Padding="30,0,6,0" Margin="0,-3,0,4" Visibility="Collapsed"
+                                                    Command="{Binding AddSectionCommand}" ToolTip="Add a section of your own (Scenes, Quests, Factions…), with the parts its entries need">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource T.Icon}" FontSize="9.5" Width="20" Margin="0,0,8,0" Text="&#xE710;"
+                                                               Foreground="{DynamicResource B.TextFaint}" />
+                                                    <TextBlock Text="Add section" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource B.TextFaint}" />
+                                                </DockPanel>
+                                            </Button>
                                         </StackPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                                                 <Setter TargetName="sections" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="addSection" Property="Visibility" Value="Visible" />
                                                 <Setter TargetName="chev" Property="Text" Value="&#xE70D;" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>

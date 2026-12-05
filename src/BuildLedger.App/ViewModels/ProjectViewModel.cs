@@ -8,9 +8,11 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BuildLedger.App.ViewModels;
 
-public sealed class SectionSummary
+public sealed class SectionSummary : IMenuProvider
 {
     public required KindInfo Kind { get; init; }
+    public string ProjectId { get; init; } = "";
+    public IEnumerable<MenuEntry> BuildMenu() => SectionActions.Menu(Kind, ProjectId);
     public int Count { get; init; }
     public IReadOnlyList<string> Thumbs { get; init; } = [];
     public string Latest { get; init; } = "";
@@ -58,6 +60,8 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     public ObservableCollection<OptionItem> Tabs { get; } = [];
     [ObservableProperty] string tab;
     public KindInfo? CurrentKind => EntryKinds.IsValid(Tab) ? EntryKinds.Get(Tab) : null;
+    /// <summary>One of the project's own sections (it can be edited and deleted).</summary>
+    public bool IsCustomSection => CurrentKind?.IsCustom == true;
     public bool IsOverview => Tab == Overview;
     public bool IsSection => CurrentKind != null;
     public bool IsFiles => Tab == FilesTab;
@@ -67,7 +71,8 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     public bool IsCompactHeader => IsBoard || IsStory;
 
     // ---- overview -----------------------------------------------------------
-    public ObservableCollection<SectionSummary> Sections { get; } = [];
+    /// <summary>The section cards of the overview, and the card that adds one.</summary>
+    public ObservableCollection<object> Sections { get; } = [];
     public ObservableCollection<StatusSlice> StatusSlices { get; } = [];
     public ObservableCollection<EntryCard> Recent { get; } = [];
     public ObservableCollection<EntryCard> Pinned { get; } = [];
@@ -107,6 +112,7 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         Story?.Flush();
         Board?.SavePositions();
         OnPropertyChanged(nameof(CurrentKind));
+        OnPropertyChanged(nameof(IsCustomSection));
         OnPropertyChanged(nameof(IsOverview));
         OnPropertyChanged(nameof(IsSection));
         OnPropertyChanged(nameof(IsFiles));
@@ -127,7 +133,7 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     IEnumerable<OptionItem> BuildTabs()
     {
         yield return new OptionItem(Overview, "Overview", "");
-        foreach (var k in EntryKinds.Sections) yield return new OptionItem(k.Id, k.Plural, k.Glyph, k.Color);
+        foreach (var k in EntryKinds.ForProject(Project.Id)) yield return new OptionItem(k.Id, k.Plural, k.Glyph, k.Color);
         yield return new OptionItem(StoryTab, "Story", "\uE736");
         yield return new OptionItem(BoardTab, "Board", "");
         yield return new OptionItem(FilesTab, "Files", "");
@@ -199,8 +205,29 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
             return;
         }
         Project = fresh;
+        SyncTabs();
         LoadHeader();
         LoadTab();
+    }
+
+    /// <summary>Follows the project's own sections (added, renamed, moved, deleted) in the tab strip.</summary>
+    void SyncTabs()
+    {
+        var want = BuildTabs().ToList();
+        if (want.Select(t => (t.Id, t.Label, t.Glyph, t.Color)).SequenceEqual(Tabs.Select(t => (t.Id, t.Label, t.Glyph, t.Color)))) return;
+        var keep = Tab;
+        Tabs.Clear();
+        foreach (var t in want) Tabs.Add(t);
+        if (Tabs.All(t => t.Id != keep)) Tab = Overview;
+        else if (Tab != keep) Tab = keep;
+        else
+        {
+            OnPropertyChanged(nameof(Tab));
+            OnPropertyChanged(nameof(CurrentKind));
+            OnPropertyChanged(nameof(IsCustomSection));
+            OnPropertyChanged(nameof(DropHint));
+            UpdateCrumbs();
+        }
     }
 
     protected override bool Affects(LedgerChange c)
@@ -210,7 +237,7 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         {
             // The story tab refreshes itself (and skips its own autosaves); the page only follows the project.
             Story?.OnLedgerChange(c);
-            return c.Kind is ChangeKind.Projects or ChangeKind.All;
+            return c.Kind is ChangeKind.Projects or ChangeKind.Sections or ChangeKind.All;
         }
         // A board saves its own moves and notes.
         return c.Kind != ChangeKind.Board || !IsBoard;
@@ -223,17 +250,19 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
         var entries = Ledger.GetProjectEntries(Project.Id);
         var covers = Ledger.GetCoverPaths(entries);
         Sections.Clear();
-        foreach (var k in EntryKinds.Sections)
+        foreach (var k in EntryKinds.ForProject(Project.Id))
         {
             var list = entries.Where(e => e.Kind == k.Id).ToList();
             Sections.Add(new SectionSummary
             {
                 Kind = k,
+                ProjectId = Project.Id,
                 Count = list.Count,
                 Thumbs = list.Select(e => covers.GetValueOrDefault(e.Id)).OfType<string>().Take(4).ToList(),
                 Latest = string.Join(", ", list.OrderByDescending(e => e.UpdatedAt).Take(3).Select(e => e.Title)),
             });
         }
+        Sections.Add(new AddSectionCard(Project.Id));
         var statusCounts = Ledger.GetStatusCounts(Project.Id);
         StatusSlices.Clear();
         foreach (var s in Statuses.All)
@@ -323,6 +352,16 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
     [RelayCommand]
     async Task NewOfKind(string kind) => await Main.NewEntryAsync(kind, Project.Id);
 
+    /// <summary>Adds a section of the project's own (Scenes, Quests…).</summary>
+    [RelayCommand]
+    Task AddSection() => SectionActions.AddAsync(Project.Id);
+
+    [RelayCommand]
+    async Task EditSection()
+    {
+        if (CurrentKind is { IsCustom: true } kind) await SectionActions.EditAsync(kind.Id);
+    }
+
     /// <summary>Quick add: type a title and press Enter.</summary>
     [ObservableProperty] string quickTitle = "";
 
@@ -381,6 +420,12 @@ public sealed partial class ProjectViewModel : PageViewModel, IMenuProvider
 
     public IEnumerable<MenuEntry> BuildMenu()
     {
+        if (CurrentKind is { } section)
+        {
+            yield return MenuEntry.Sub(section.Plural, section.Glyph, SectionActions.Menu(section, Project.Id));
+            yield return MenuEntry.Separator;
+        }
+        else yield return MenuEntry.Async("Add a section\u2026", "\uE710", () => SectionActions.AddAsync(Project.Id));
         yield return MenuEntry.Sub("Color", "", Palette.Colors.Select(c => new MenuEntry
         {
             Header = c, Glyph = "", IsChecked = string.Equals(c, Color, StringComparison.OrdinalIgnoreCase),

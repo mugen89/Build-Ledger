@@ -70,6 +70,8 @@
                              i:Hint.Text="Add a one-line pitch: genre, tone, the hook…" HorizontalAlignment="Left" MinWidth="320" MaxWidth="760" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Btn.Icon}" Content="&#xE713;" Command="{Binding EditSectionCommand}"
+                            ToolTip="Edit this section: name, icon, the parts of its entries, its fields" Visibility="{Binding IsCustomSection, Converter={StaticResource BoolVis}}" />
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE838;" Command="{Binding OpenFolderCommand}" ToolTip="Open the project folder" />
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE712;" Margin="2,0,8,0" ToolTip="More"
                             i:MenuBehavior.Source="{Binding}" i:MenuBehavior.OpenOnClick="True" />
@@ -87,7 +89,16 @@
 
         <!-- ============================================================ tabs -->
         <Border Grid.Row="1" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Padding="40,0">
-            <ListBox Style="{StaticResource TabStrip}" ItemsSource="{Binding Tabs}" SelectedValue="{Binding Tab}" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Ghost}" MinHeight="28" Padding="10,0" Margin="12,0,0,0" VerticalAlignment="Center"
+                        Command="{Binding AddSectionCommand}" ToolTip="Add a section of your own (Scenes, Quests, Factions…), with the parts its entries need">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource T.Icon}" FontSize="10" Text="&#xE710;" Margin="0,0,7,0" />
+                        <TextBlock Text="Section" FontSize="12.5" />
+                    </StackPanel>
+                </Button>
+                <ListBox Style="{StaticResource TabStrip}" ItemsSource="{Binding Tabs}" SelectedValue="{Binding Tab}" />
+            </DockPanel>
         </Border>
 
         <!-- ============================================================ overview -->
@@ -130,9 +141,23 @@
                             <WrapPanel />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
+                    <ItemsControl.Resources>
+                        <!-- the card that adds a section of the project's own -->
+                        <DataTemplate DataType="{x:Type vm:AddSectionCard}">
+                            <Button Style="{StaticResource Btn.Dashed}" Width="300" Height="178" Margin="0,0,16,16"
+                                    Command="{Binding DataContext.AddSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="22,0">
+                                    <Border Width="36" Height="36" CornerRadius="10" Background="{DynamicResource B.AccentSofter}" HorizontalAlignment="Center">
+                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="14" Text="&#xE710;" Foreground="{DynamicResource B.Accent}" />
+                                    </Border>
+                                    <TextBlock Text="Add a section" FontSize="14.5" FontWeight="SemiBold" FontFamily="{DynamicResource F.Display}" HorizontalAlignment="Center" Margin="0,10,0,4" />
+                                    <TextBlock Style="{StaticResource T.Faint}" TextAlignment="Center" TextWrapping="Wrap"
+                                               Text="Scenes, quests, factions… pick what its entries need: details, notes, gallery, storyboard" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:SectionSummary}">
-                            <Button Style="{StaticResource Btn.Card}" Width="300" Height="178" Margin="0,0,16,16" Padding="16,14"
+                            <Button Style="{StaticResource Btn.Card}" Width="300" Height="178" Margin="0,0,16,16" Padding="16,14" i:MenuBehavior.Source="{Binding}"
                                     Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                 <DockPanel>
                                     <DockPanel DockPanel.Dock="Top">
@@ -168,7 +193,7 @@
                                 </DockPanel>
                             </Button>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
+                    </ItemsControl.Resources>
                 </ItemsControl>
 
                 <StackPanel Visibility="{Binding Pinned.Count, Converter={StaticResource CountVis}}">

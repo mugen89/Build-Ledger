@@ -42,6 +42,7 @@ public sealed class Database
     [
         new(1, "Initial schema", Schema.V1),
         new(2, "Scrambles, several boards per project, storyboards and story outlines", Schema.V2, Schema.MoveBoardsToV2),
+        new(3, "Sections a project adds (Scenes, Quests…)", Schema.V3),
     ];
 
     /// <summary>The schema version this build writes (the last migration's number).</summary>

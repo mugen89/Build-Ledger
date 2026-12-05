@@ -339,6 +339,54 @@ public sealed class FieldTemplate
 }
 
 /// <summary>Serializable field definition used by templates and revisions.</summary>
+/// <summary>
+/// A section a project adds to the built-in ones (Scenes, Quests…). Its entries live in its own folder of the
+/// project and get the parts it picks. Published as an entry kind whose id is the section's id.
+/// </summary>
+public sealed class ProjectSection
+{
+    public string Id { get; set; } = "sec_" + Ids.New();
+    public string ProjectId { get; set; } = "";
+    public string Singular { get; set; } = "";
+    public string Plural { get; set; } = "";
+    /// <summary>The section's folder, relative to the project folder.</summary>
+    public string Folder { get; set; } = "";
+    public string Glyph { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string CollectionsJson { get; set; } = "[]";
+    public string PartsJson { get; set; } = "[]";
+    public string FieldsJson { get; set; } = "[]";
+    public int SortOrder { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+
+    /// <summary>Gallery folders a new entry starts with.</summary>
+    public IReadOnlyList<string> Collections
+    {
+        get => Json.ReadOrNew<List<string>>(CollectionsJson);
+        set => CollectionsJson = Json.Write(value.ToList());
+    }
+
+    /// <summary>The parts (tabs) of its entries, in order; the first one opens.</summary>
+    public IReadOnlyList<string> Parts
+    {
+        get => SectionParts.Clean(Json.ReadOrNew<List<string>>(PartsJson));
+        set => PartsJson = Json.Write(SectionParts.Clean(value).ToList());
+    }
+
+    /// <summary>The fields a new entry starts with.</summary>
+    public IReadOnlyList<FieldDef> Fields
+    {
+        get => Json.ReadOrNew<List<FieldDef>>(FieldsJson);
+        set => FieldsJson = Json.Write(value.Select(f => new FieldDef(f.Label, f.IsMultiline)).ToList());
+    }
+
+    public ProjectSection Clone() => (ProjectSection)MemberwiseClone();
+
+    public KindInfo ToKind() => new(Id, Singular, Plural, Folder, Glyph, Color, Collections.ToArray(), Description, ProjectId, Parts, Fields);
+}
+
 public sealed class FieldDef
 {
     public FieldDef() { }
