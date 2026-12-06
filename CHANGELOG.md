@@ -4,6 +4,8 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
 ### Added
 
 - **Prompt snippets in the Scrambles**: a second pile for the bits of prompts you reuse (styles, lighting, quality tags, negatives…). Switch the drawer between *Scraps* and *Prompts* at its top.
