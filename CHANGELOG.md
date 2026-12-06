@@ -4,6 +4,20 @@ What changed in each version of Build Ledger, newest first. When a version is re
 
 ## [Unreleased]
 
+### Added
+
+- **Prompt snippets in the Scrambles**: a second pile for the bits of prompts you reuse (styles, lighting, quality tags, negatives…). Switch the drawer between *Scraps* and *Prompts* at its top.
+  - Write one in the box at the top (Enter), with the pencil for a longer one with a name, or paste or drop text and `.txt` / `.md` files. Prompts from the Prompt Library can be dropped in too.
+  - Click a snippet to copy it, or drag it into any text box, also in your browser or another app. *Insert* (when you point at a snippet) puts it where you were typing on the page, with commas around it as prompts are usually written.
+  - Snippets show their `{{variables}}` and how often they were used. They have sections of their own, can move to Scraps and back, and *Save to the Prompt Library* turns one into a full prompt.
+  - They live in the vault's `_Prompt Snippets` folder, one text file each.
+- **The Scrambles as a page**: the expand button in the drawer (or a right-click on *Scrambles* in the sidebar) opens a pile at full size, to browse it by section, search, sort (your order, newest, name, most or recently used) and drag things between sections. *Back to the drawer* returns to where you were.
+- **Zoom in the picture viewer**: Ctrl+mouse wheel zooms where the pointer is (a touchpad pinch too), and so do the − / + buttons in the top bar or the + and − keys. The wheel scrolls a zoomed picture (Shift+wheel sideways) and dragging moves it. A click, Z or 0 switches between the whole picture and 100%, and 1 shows it at 100%. Zoomed in far, the picture shows at its full resolution.
+
+### Changed
+
+- The database format moves to v4 on first start (for prompt snippets). A copy of the old file is kept in `Backups\`.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

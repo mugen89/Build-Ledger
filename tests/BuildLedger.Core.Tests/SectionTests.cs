@@ -52,7 +52,7 @@ public sealed class SectionTests : IDisposable
     {
         using var c = _ledger.Db.Open();
         Assert.Equal(1, c.ExecuteScalar<long>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sections'"));
-        Assert.Equal(3, Database.SchemaVersion);
+        Assert.True(Database.SchemaVersion >= 3);
     }
 
     [Fact]

@@ -62,6 +62,7 @@ public sealed partial class Ledger
         Directory.CreateDirectory(Full(Vault.PromptLibrary));
         Directory.CreateDirectory(Full(Vault.Discards));
         Directory.CreateDirectory(Full(Vault.Scrambles));
+        Directory.CreateDirectory(Full(Vault.PromptSnippets));
         SeedDefaults();
         PublishSections();
     }

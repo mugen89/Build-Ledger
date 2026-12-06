@@ -40,6 +40,7 @@
     <i:UpperConverter x:Key="Upper" />
     <i:FirstNonEmptyConverter x:Key="FirstNonEmpty" />
     <i:ZeroToVisibleConverter x:Key="ZeroVis" />
+    <i:AllTrueToVisibilityConverter x:Key="AllTrueVis" />
 
     <!-- ================================================================== -->
     <!--  Text                                                              -->
@@ -519,6 +520,16 @@
         <Setter Property="Background" Value="{DynamicResource B.Control}" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="3" />
+    </Style>
+    <!-- The glyph of a segment: in the accent colour while its segment is the one picked. -->
+    <Style x:Key="Segment.Glyph" TargetType="TextBlock" BasedOn="{StaticResource T.Icon}">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="0,0,7,0" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource B.Accent}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Round color swatch radio. Tag = brush. -->

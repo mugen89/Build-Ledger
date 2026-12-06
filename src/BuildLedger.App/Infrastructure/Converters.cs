@@ -322,7 +322,16 @@ public sealed class FirstNonEmptyConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => [];
 }
 
-/// <summary>Thickness from a double (uniform) or "left" padding for tree depth.</summary>
+/// <summary>Visible when every value of a MultiBinding is true.</summary>
+public sealed class AllTrueToVisibilityConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture) =>
+        values.All(v => v is true) ? Visibility.Visible : Visibility.Collapsed;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => [];
+}
+
+/// <summary>Visible when the number is zero.</summary>
 public sealed class ZeroToVisibleConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)

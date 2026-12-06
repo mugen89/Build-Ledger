@@ -14,6 +14,8 @@ public static class Vault
     public const string ProjectFiles = "_Project Files";
     /// <summary>The global scratch pile, reachable from every page.</summary>
     public const string Scrambles = "_Scrambles";
+    /// <summary>The Scrambles' second pile: prompt snippets kept at hand.</summary>
+    public const string PromptSnippets = "_Prompt Snippets";
 
     /// <summary>
     /// Makes a nested folder path ("Scenes/Tavern fight") safe: every segment goes through <see cref="SafeName"/>,

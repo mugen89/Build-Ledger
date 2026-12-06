@@ -155,6 +155,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Settings.ScramblesOpen = value;
         AppServices.SaveSettings();
+        OnPropertyChanged(nameof(IsScramblesActive));
     }
 
     partial void OnUiScaleChanged(double value)
@@ -182,6 +183,7 @@ public sealed partial class MainViewModel : ObservableObject
         PageIds.Tags => new TagsViewModel(r.Id),
         PageIds.Discards => new DiscardsViewModel(),
         PageIds.Settings => new SettingsViewModel(r.Tab),
+        PageIds.Scrambles => new ScramblesPageViewModel(r.Id),
         _ => null,
     };
 
@@ -306,6 +308,34 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
     [RelayCommand] void ToggleScrambles() => IsScramblesOpen = !IsScramblesOpen;
 
+    /// <summary>The Scrambles as a page, on one of its piles (by default the drawer's).</summary>
+    public void OpenScramblesPage(string? pile = null)
+    {
+        pile = ScrapPiles.Normalize(pile ?? Scrambles.Pile);
+        if (CurrentPage is ScramblesPageViewModel page)
+        {
+            page.Pile = pile;
+            return;
+        }
+        Navigate(new NavRoute(PageIds.Scrambles, pile == ScrapPiles.Prompts ? "prompts" : "scraps"));
+    }
+
+    [RelayCommand] void GoScrambles() => OpenScramblesPage();
+
+    /// <summary>The sidebar's "Scrambles": right-click for the drawer's piles and the page.</summary>
+    public IMenuProvider ScramblesMenuSource => new LazyMenu(ScramblesMenu);
+
+    IEnumerable<MenuEntry> ScramblesMenu()
+    {
+        yield return MenuEntry.Item(IsScramblesOpen ? "Hide the drawer" : "Show the drawer", "", () => IsScramblesOpen = !IsScramblesOpen, "Ctrl+Shift+S");
+        yield return MenuEntry.Item("Scraps in the drawer", "", () => { Scrambles.Pile = ScrapPiles.Scraps; IsScramblesOpen = true; },
+            isChecked: IsScramblesOpen && !Scrambles.IsPrompts);
+        yield return MenuEntry.Item("Prompts in the drawer", "", () => { Scrambles.Pile = ScrapPiles.Prompts; IsScramblesOpen = true; },
+            isChecked: IsScramblesOpen && Scrambles.IsPrompts);
+        yield return MenuEntry.Separator;
+        yield return MenuEntry.Item("Open as a page", "", () => { IsScramblesOpen = false; OpenScramblesPage(); });
+    }
+
     bool CanDropOnScrambles(object? item) => Scrambles.CanAcceptItem(item);
 
     /// <summary>Files and entries dropped on "Scrambles" in the sidebar are copied into the pile.</summary>
@@ -359,6 +389,7 @@ public sealed partial class MainViewModel : ObservableObject
         ProjectViewModel p => p.CurrentKind?.Id,
         EntryViewModel e => e.Entry.Kind == EntryKinds.Prompt ? EntryKinds.Prompt : null,
         PromptLibraryViewModel => EntryKinds.Prompt,
+        ScramblesPageViewModel { IsPrompts: true } => EntryKinds.Prompt,
         InboxViewModel => EntryKinds.Note,
         _ => null,
     };
@@ -443,7 +474,11 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var s in p.Sections) s.IsActive = active && s.Kind.Id == kind;
         }
         OnPropertyChanged(nameof(CurrentPageId));
+        OnPropertyChanged(nameof(IsScramblesActive));
     }
+
+    /// <summary>"Scrambles" in the sidebar lights up while the drawer is open or the Scrambles page is shown.</summary>
+    public bool IsScramblesActive => IsScramblesOpen || CurrentPage is ScramblesPageViewModel;
 
     [RelayCommand]
     void ReorderProjects(ReorderArgs? args)

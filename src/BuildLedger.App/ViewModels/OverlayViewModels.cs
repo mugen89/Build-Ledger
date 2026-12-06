@@ -35,7 +35,14 @@ public sealed partial class LightboxViewModel : ObservableObject
     [ObservableProperty] bool isLoading;
     [ObservableProperty] bool failed;
     [ObservableProperty] bool showInfo = true;
-    [ObservableProperty] bool isActualSize;
+
+    /// <summary>
+    /// Asks the view to change the zoom: "fit" (the whole picture), "actual" (100%), "in" / "out" (a step),
+    /// "toggle" (the whole picture ↔ 100%). The view keeps the zoom and the part of the picture shown.
+    /// </summary>
+    public event Action<string>? ZoomRequested;
+    /// <summary>The zoom as the top bar shows it ("100%"); kept up to date by the view.</summary>
+    [ObservableProperty] string zoomLabel = "100%";
 
     public AssetItem Current => Items[Math.Clamp(Index, 0, Items.Count - 1)];
     public string Counter => $"{Index + 1} / {Items.Count}";
@@ -50,13 +57,32 @@ public sealed partial class LightboxViewModel : ObservableObject
         IsRenaming = false;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(Counter));
-        IsActualSize = false;
         _ = LoadAsync();
+    }
+
+    /// <summary>The picture shown is the file at its own size (not a screen-sized copy).</summary>
+    bool _fullSize;
+
+    /// <summary>A zoomed-in picture needs more pixels than the screen-sized copy has: loads the file at its own size (once a picture).</summary>
+    public void WantFullSize()
+    {
+        if (_fullSize || IsLoading || Image == null) return;
+        _fullSize = true;
+        _ = LoadFullSizeAsync();
+    }
+
+    async Task LoadFullSizeAsync()
+    {
+        var item = Current;
+        var bmp = await Task.Run(() => ImageIO.Load(item.Path));
+        if (item != Current || bmp == null || (Image != null && bmp.PixelWidth <= Image.PixelWidth)) return;
+        Image = bmp;
     }
 
     async Task LoadAsync()
     {
         var item = Current;
+        _fullSize = false;
         IsLoading = true;
         Failed = false;
         // Show the cached thumbnail immediately, then the full image.
@@ -77,7 +103,11 @@ public sealed partial class LightboxViewModel : ObservableObject
     [RelayCommand] void Reveal() => Shell.Reveal(Current.Path);
     [RelayCommand] void Copy() => Shell.CopyImage(Current.Path);
     [RelayCommand] void ToggleInfo() => ShowInfo = !ShowInfo;
-    [RelayCommand] void ToggleActualSize() => IsActualSize = !IsActualSize;
+    [RelayCommand] void ToggleActualSize() => ZoomRequested?.Invoke("toggle");
+    [RelayCommand] void ZoomIn() => ZoomRequested?.Invoke("in");
+    [RelayCommand] void ZoomOut() => ZoomRequested?.Invoke("out");
+    [RelayCommand] void ZoomFit() => ZoomRequested?.Invoke("fit");
+    [RelayCommand] void ZoomActual() => ZoomRequested?.Invoke("actual");
 
     [RelayCommand]
     void SetCover()
@@ -516,8 +546,16 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
         };
         yield return new PaletteItem { Title = "Toggle sidebar", Glyph = "", Group = "View", Subtitle = "Ctrl+\\", Run = () => main.ToggleSidebarCommand.Execute(null) };
         yield return new PaletteItem { Title = main.IsScramblesOpen ? "Hide the Scrambles" : "Show the Scrambles", Glyph = "\uE7B8", Group = "View", Subtitle = "Ctrl+Shift+S", Run = () => main.ToggleScramblesCommand.Execute(null) };
-        yield return new PaletteItem { Title = "Write a snippet to the Scrambles", Glyph = "\uE70B", Group = "Create", Run = () => _ = main.Scrambles.Write() };
-        yield return new PaletteItem { Title = "Open the Scrambles folder", Glyph = "\uE838", Group = "Data", Run = () => main.Scrambles.OpenFolderCommand.Execute(null) };
+        yield return new PaletteItem { Title = "Write a note to the Scrambles", Glyph = "\uE70B", Group = "Create", Run = () => _ = main.Scrambles.WriteIn(ScrapPiles.Scraps) };
+        yield return new PaletteItem
+        {
+            Title = "Write a prompt snippet", Subtitle = "A bit of a prompt to keep at hand in the Scrambles", Glyph = "\uE945", Group = "Create",
+            Run = () => _ = main.Scrambles.WriteIn(ScrapPiles.Prompts),
+        };
+        yield return new PaletteItem { Title = "Browse the Scrambles", Subtitle = "Scraps as a page", Glyph = "\uE7B8", Group = "Go to", Run = () => main.OpenScramblesPage(ScrapPiles.Scraps) };
+        yield return new PaletteItem { Title = "Browse the prompt snippets", Subtitle = "The Scrambles' prompts as a page", Glyph = "\uE945", Group = "Go to", Run = () => main.OpenScramblesPage(ScrapPiles.Prompts) };
+        yield return new PaletteItem { Title = "Open the Scrambles folder", Glyph = "\uE838", Group = "Data", Run = () => ScramblesViewModel.OpenPileFolder(ScrapPiles.Scraps) };
+        yield return new PaletteItem { Title = "Open the Prompt Snippets folder", Glyph = "\uE838", Group = "Data", Run = () => ScramblesViewModel.OpenPileFolder(ScrapPiles.Prompts) };
         if (main.ActiveProjectId is { } pid && AppServices.Ledger.GetProject(pid) is { } project)
         {
             yield return new PaletteItem { Title = $"Open the story of {project.Name}", Subtitle = "Outline, flow and brainstorm", Glyph = "\uE736", Group = "Go to", Run = () => OpenProjectTab(pid, ProjectViewModel.StoryTab) };

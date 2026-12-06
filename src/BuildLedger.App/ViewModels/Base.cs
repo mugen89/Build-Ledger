@@ -19,6 +19,8 @@ public static class PageIds
     public const string Tags = "tags";
     public const string Discards = "discards";
     public const string Settings = "settings";
+    /// <summary>The Scrambles as a page (id = "scraps" or "prompts").</summary>
+    public const string Scrambles = "scrambles";
 }
 
 /// <summary>Where a page lives; used for history and for restoring the last page.</summary>

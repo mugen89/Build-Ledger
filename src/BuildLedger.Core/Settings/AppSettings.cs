@@ -46,6 +46,13 @@ public sealed class AppSettings
     public bool QuietDeletes { get; set; }
     /// <summary>Folded sections of the Scrambles ("*" = Unsorted).</summary>
     public List<string> CollapsedScrapSections { get; set; } = [];
+    /// <summary>The pile the Scrambles drawer shows: "" (scraps) or "prompts" (prompt snippets).</summary>
+    public string ScramblesPile { get; set; } = "";
+    /// <summary>Folded sections of the prompt snippets ("*" = Unsorted).</summary>
+    public List<string> CollapsedPromptSections { get; set; } = [];
+    /// <summary>How the Scrambles library page sorts each pile ("order", "newest", "name", "used", "lastused").</summary>
+    public string ScrapsLibrarySort { get; set; } = "order";
+    public string PromptsLibrarySort { get; set; } = "order";
     /// <summary>Reference windows (pictures pulled out of the app) stay on top of other windows.</summary>
     public bool ReferenceOnTop { get; set; } = true;
     /// <summary>Reference windows show a strip of the other pictures to switch between.</summary>
@@ -126,5 +133,10 @@ public static class SettingsStore
         if (string.IsNullOrWhiteSpace(s.ThemeId)) s.ThemeId = "verdant";
         if (string.IsNullOrWhiteSpace(s.EditorFont)) s.EditorFont = "Segoe UI";
         s.UserName ??= Environment.UserName;
+        s.ScramblesPile = Models.ScrapPiles.Normalize(s.ScramblesPile);
+        s.CollapsedScrapSections ??= [];
+        s.CollapsedPromptSections ??= [];
+        if (string.IsNullOrWhiteSpace(s.ScrapsLibrarySort)) s.ScrapsLibrarySort = "order";
+        if (string.IsNullOrWhiteSpace(s.PromptsLibrarySort)) s.PromptsLibrarySort = "order";
     }
 }

@@ -235,6 +235,50 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
+    <!-- a prompt snippet: its words, a name if wanted, and (for a new one) its section -->
+    <DataTemplate DataType="{x:Type vm:SnippetDialog}">
+        <StackPanel>
+            <TextBlock Text="SNIPPET" Style="{StaticResource T.Caption}" />
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="150"
+                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource F.Mono}" FontSize="13"
+                     i:Hint.Text="e.g. cinematic lighting, volumetric fog, rim light" i:InputBehavior.FocusOnLoad="True" />
+            <DockPanel Margin="0,6,0,0" Visibility="{Binding HasVariables, Converter={StaticResource BoolVis}}">
+                <TextBlock Style="{StaticResource T.Faint}" Text="Filled in where it is used:" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <ItemsControl ItemsSource="{Binding Variables}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border CornerRadius="5" Padding="5,1" Margin="0,2,4,2" Background="{DynamicResource B.Control}">
+                                <TextBlock Text="{Binding}" FontFamily="{StaticResource F.Mono}" FontSize="11" Foreground="{DynamicResource B.Accent}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="NAME (OPTIONAL)" Style="{StaticResource T.Caption}" />
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" i:Hint.Text="Named after its first words when left empty"
+                             i:InputBehavior.EnterCommand="{Binding ConfirmCommand}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Width="170" Margin="12,0,0,0" Visibility="{Binding HasSections, Converter={StaticResource BoolVis}}">
+                    <TextBlock Text="SECTION" Style="{StaticResource T.Caption}" />
+                    <ComboBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Section}" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Style="{StaticResource T.Faint}" TextWrapping="Wrap" Margin="0,12,0,0"
+                       Text="Write {{name}} for a part you fill in each time it is used. Ctrl+Enter saves." />
+        </StackPanel>
+    </DataTemplate>
+
     <Style x:Key="Swatch.Item" TargetType="ListBoxItem">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />

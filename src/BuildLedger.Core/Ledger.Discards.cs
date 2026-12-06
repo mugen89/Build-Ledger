@@ -299,7 +299,7 @@ public sealed partial class Ledger
         }
 
         foreach (var s in c.Query<Scrap>("SELECT * FROM scraps WHERE discarded_at IS NOT NULL"))
-            items.Add(new DiscardItem(ItemTypes.Scrap, s.Id, s.FileName, "Scrambles", s.DiscardedAt!.Value, s.Kind, ScrapPath(s)));
+            items.Add(new DiscardItem(ItemTypes.Scrap, s.Id, s.FileName, s.IsPrompt ? "Scrambles › Prompts" : "Scrambles", s.DiscardedAt!.Value, s.Kind, ScrapPath(s)));
 
         return items.OrderByDescending(i => i.DiscardedAt).ToList();
     }

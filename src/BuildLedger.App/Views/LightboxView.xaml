@@ -10,6 +10,15 @@
             <Setter Property="i:Btn.HoverBackground" Value="#26FFFFFF" />
             <Setter Property="i:Btn.HoverForeground" Value="White" />
         </Style>
+        <Style x:Key="LbText" TargetType="Button" BasedOn="{StaticResource Btn.Ghost}">
+            <Setter Property="Foreground" Value="#D8FFFFFF" />
+            <Setter Property="i:Btn.HoverBackground" Value="#26FFFFFF" />
+            <Setter Property="i:Btn.HoverForeground" Value="White" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="12.5" />
+        </Style>
         <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Btn.Bare}">
             <Setter Property="Width" Value="52" />
             <Setter Property="Height" Value="52" />
@@ -68,6 +77,12 @@
                 </TextBlock>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Style="{StaticResource LbBtn}" Content="&#xE71F;" Command="{Binding ZoomOutCommand}" ToolTip="Zoom out (−, or Ctrl+wheel)" />
+                <Button Style="{StaticResource LbText}" Command="{Binding ToggleActualSizeCommand}" MinWidth="52"
+                        ToolTip="The whole picture ↔ 100% (Z or 0; 1 for 100%) · Ctrl+wheel zooms where the pointer is">
+                    <TextBlock Text="{Binding ZoomLabel}" />
+                </Button>
+                <Button Style="{StaticResource LbBtn}" Content="&#xE8A3;" Command="{Binding ZoomInCommand}" ToolTip="Zoom in (+, or Ctrl+wheel)" Margin="0,0,10,0" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE70F;" Command="{Binding EditCommand}" ToolTip="Edit: crop, rotate, adjust (E)"
                         Visibility="{Binding IsManaged, Converter={StaticResource BoolVis}}" />
                 <Button Style="{StaticResource LbBtn}" Content="&#xE8C8;" Command="{Binding CopyCommand}" ToolTip="Copy image (Ctrl+C)" />
@@ -85,13 +100,14 @@
             </StackPanel>
         </Grid>
 
-        <!-- image -->
-        <Grid Grid.Row="1" x:Name="Stage" Background="Transparent" MouseLeftButtonDown="OnStageClick" ClipToBounds="True">
-            <Image x:Name="Fit" Source="{Binding Image}" Stretch="Uniform" StretchDirection="DownOnly" Margin="28,8,28,16" RenderOptions.BitmapScalingMode="HighQuality"
-                   Cursor="Hand" MouseLeftButtonDown="OnImageClick" Visibility="{Binding IsActualSize, Converter={StaticResource BoolVisInv}}" />
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsActualSize, Converter={StaticResource BoolVis}}">
-                <Image Source="{Binding Image}" Stretch="None" Cursor="Hand" MouseLeftButtonDown="OnImageClick" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </ScrollViewer>
+        <!-- image: Ctrl+wheel zooms at the pointer, the wheel scrolls a zoomed picture (Shift+wheel sideways), dragging moves it,
+             a click switches between the whole picture and 100%, a click on the dark space around it closes the viewer -->
+        <Grid Grid.Row="1" x:Name="Stage" Background="Transparent" ClipToBounds="True"
+              MouseLeftButtonDown="OnStageDown" MouseMove="OnStageMove" MouseLeftButtonUp="OnStageUp" LostMouseCapture="OnStageLostCapture" MouseWheel="OnStageWheel">
+            <Canvas>
+                <Image x:Name="Pic" Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" Cursor="Hand"
+                       ToolTip="Click: the whole picture ↔ 100% · Ctrl+wheel: zoom · drag: move a zoomed picture" ToolTipService.InitialShowDelay="1500" />
+            </Canvas>
             <TextBlock Text="Loading…" Foreground="#8CFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Visibility="{Binding Image, Converter={StaticResource NullVisInv}}" />
             <TextBlock Text="This image could not be opened." Foreground="#D8FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -104,6 +120,11 @@
                     Visibility="{Binding HasMany, Converter={StaticResource BoolVis}}">
                 <TextBlock Style="{StaticResource T.Icon}" FontSize="16" Text="&#xE76C;" Foreground="White" />
             </Button>
+            <!-- the zoom, for a moment after it changes -->
+            <Border x:Name="ZoomBadge" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,22" CornerRadius="10" Padding="10,3"
+                    Background="#B3000000" IsHitTestVisible="False" Opacity="0">
+                <TextBlock Text="{Binding ZoomLabel}" Foreground="White" FontSize="12.5" FontWeight="SemiBold" />
+            </Border>
         </Grid>
 
         <!-- filmstrip -->

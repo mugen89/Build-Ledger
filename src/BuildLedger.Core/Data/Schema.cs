@@ -120,6 +120,14 @@ internal static class Schema
         CREATE INDEX IF NOT EXISTS ix_sections_project ON sections(project_id, sort_order);
         """;
 
+    /// <summary>v4: the Scrambles get a second pile, prompt snippets, which count how often they are used.</summary>
+    public const string V4 = """
+        ALTER TABLE scraps ADD COLUMN pile TEXT NOT NULL DEFAULT '';
+        ALTER TABLE scraps ADD COLUMN uses INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE scraps ADD COLUMN used_at INTEGER;
+        CREATE INDEX IF NOT EXISTS ix_scraps_pile ON scraps(pile, discarded_at);
+        """;
+
     /// <summary>
     /// v2 data step: every project gets a "Main board" that keeps showing all its entries, and takes over
     /// the positions and sticky notes of the single v1 board.

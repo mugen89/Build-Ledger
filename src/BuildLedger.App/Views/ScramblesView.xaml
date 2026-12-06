@@ -4,6 +4,20 @@
              xmlns:i="clr-namespace:BuildLedger.App.Infrastructure"
              xmlns:vm="clr-namespace:BuildLedger.App.ViewModels"
              x:Name="Self" AllowDrop="True">
+    <UserControl.Resources>
+        <!-- the Scraps | Prompts switch -->
+        <Style x:Key="PileTab" TargetType="RadioButton" BasedOn="{StaticResource Radio.Segment}">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <!-- a small button that shows on a card under the pointer -->
+        <Style x:Key="CardAction" TargetType="Button" BasedOn="{StaticResource Btn.Bare}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="i:DragReorder.Ignore" Value="True" />
+        </Style>
+    </UserControl.Resources>
     <Border Background="{DynamicResource B.Sidebar}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1,1,0,0" CornerRadius="10,0,0,0">
         <Grid>
             <DockPanel>
@@ -12,38 +26,68 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource T.Icon}" FontSize="14" Text="&#xE7B8;" Foreground="{DynamicResource B.Accent}" Margin="0,0,9,0" />
                         <TextBlock Text="Scrambles" FontWeight="SemiBold" FontSize="14" FontFamily="{DynamicResource F.Display}" VerticalAlignment="Center" />
-                        <Border Background="{DynamicResource B.Control}" CornerRadius="8" Padding="6,0" Margin="8,1,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding Count, Converter={StaticResource CountVis}}">
-                            <TextBlock Text="{Binding Count}" FontSize="11" Foreground="{DynamicResource B.TextMuted}" />
-                        </Border>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8F4;" Command="{Binding NewSectionCommand}"
-                                ToolTip="New section: a folder of the pile, to keep scraps sorted (poses, palettes, ideas…)" />
+                                ToolTip="New section: a folder of the pile, to keep things sorted (poses, palettes, ideas, styles…)" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8E5;" Command="{Binding AddFilesCommand}" ToolTip="Add files" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE77F;" Command="{Binding PasteCommand}" ToolTip="Paste an image, files or text" />
-                        <Button Style="{StaticResource Btn.IconSm}" Content="&#xE838;" Command="{Binding OpenFolderCommand}" ToolTip="Open the Scrambles folder" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE712;" ToolTip="More" i:MenuBehavior.Source="{Binding MoreMenuSource}" i:MenuBehavior.OpenOnClick="True" />
+                        <Button Style="{StaticResource Btn.IconSm}" Content="&#xE740;" Command="{Binding ExpandCommand}"
+                                ToolTip="Open as a page: browse, search and sort the Scrambles at full size" />
                         <Button Style="{StaticResource Btn.IconSm}" Content="&#xE8BB;" ToolTip="Hide the Scrambles (Ctrl+Shift+S)"
                                 Command="{Binding DataContext.ToggleScramblesCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                     </StackPanel>
                 </Grid>
 
+                <!-- which pile -->
+                <Border DockPanel.Dock="Top" Style="{StaticResource Segment.Host}" Margin="12,0,12,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <RadioButton Style="{StaticResource PileTab}" GroupName="scramblesdrawerpile" IsChecked="{Binding ShowsScraps}"
+                                     ToolTip="Scraps: pictures, files and ideas">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Segment.Glyph}" FontSize="11.5" Text="&#xE7B8;" />
+                                <TextBlock Text="Scraps" />
+                                <TextBlock Text="{Binding ScrapCount}" FontSize="11" Margin="6,0,0,0" Opacity="0.7" VerticalAlignment="Center"
+                                           Visibility="{Binding ScrapCount, Converter={StaticResource CountVis}}" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Grid.Column="1" Style="{StaticResource PileTab}" GroupName="scramblesdrawerpile" IsChecked="{Binding ShowsPrompts}"
+                                     ToolTip="Prompts: bits of prompts to copy or drop into a prompt">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Segment.Glyph}" FontSize="11.5" Text="&#xE945;" />
+                                <TextBlock Text="Prompts" />
+                                <TextBlock Text="{Binding PromptCount}" FontSize="11" Margin="6,0,0,0" Opacity="0.7" VerticalAlignment="Center"
+                                           Visibility="{Binding PromptCount, Converter={StaticResource CountVis}}" />
+                            </StackPanel>
+                        </RadioButton>
+                    </Grid>
+                </Border>
+
                 <!-- jot -->
-                <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="0" CornerRadius="9" Margin="12,2,12,8">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="0" CornerRadius="9" Margin="12,0,12,8">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE70F;" Margin="0,0,3,0" Command="{Binding WriteCommand}"
-                                ToolTip="Write a longer snippet" />
+                                ToolTip="Write a longer one" />
                         <TextBox Style="{StaticResource TextBox.Bare}" Padding="10,7" Text="{Binding NewText, UpdateSourceTrigger=PropertyChanged}"
-                                 i:Hint.Text="Jot an idea… (Enter)" i:InputBehavior.EnterCommand="{Binding AddNewTextCommand}" />
+                                 i:Hint.Text="{Binding JotHint}" i:InputBehavior.EnterCommand="{Binding AddNewTextCommand}" />
                     </DockPanel>
                 </Border>
                 <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Width="Auto" Margin="12,0,12,8" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
-                         Visibility="{Binding Count, Converter={StaticResource CountVis}, ConverterParameter=7}" />
+                         Visibility="{Binding PileCount, Converter={StaticResource CountVis}, ConverterParameter=7}" />
 
-                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource T.Faint}" FontSize="11" TextWrapping="Wrap" Margin="14,6,14,10"
-                           Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}"
-                           Text="Drag out onto entries, galleries, boards, storyboards or story lanes · drag into Explorer · right-click for more" />
+                <Grid DockPanel.Dock="Bottom" Margin="14,6,14,10" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisInv}}">
+                    <TextBlock Style="{StaticResource T.Faint}" FontSize="11" TextWrapping="Wrap"
+                               Visibility="{Binding IsPrompts, Converter={StaticResource BoolVisInv}}"
+                               Text="Drag out onto entries, galleries, boards, storyboards or story lanes · drag into Explorer · right-click for more" />
+                    <TextBlock Style="{StaticResource T.Faint}" FontSize="11" TextWrapping="Wrap"
+                               Visibility="{Binding IsPrompts, Converter={StaticResource BoolVis}}"
+                               Text="Click to copy · drag into any text box · Insert puts it where you were typing · right-click for more" />
+                </Grid>
 
                 <Grid>
                     <!-- pile -->
@@ -59,7 +103,7 @@
                                                 <Button x:Name="more" DockPanel.Dock="Right" Style="{StaticResource Btn.IconSm}" Content="&#xE712;" Visibility="Hidden" VerticalAlignment="Center"
                                                         ToolTip="Section options" i:MenuBehavior.Source="{Binding}" i:MenuBehavior.OpenOnClick="True" />
                                                 <Button Style="{StaticResource Btn.Bare}" Command="{Binding Owner.ToggleSectionCommand}" CommandParameter="{Binding}" Focusable="False"
-                                                        HorizontalContentAlignment="Stretch" Padding="4,6" ToolTip="Click to fold or unfold · drag it to reorder · drop scraps or files on it to put them here"
+                                                        HorizontalContentAlignment="Stretch" Padding="4,6" ToolTip="Click to fold or unfold · drag it to reorder · drop things on it to put them here"
                                                         ToolTipService.InitialShowDelay="900">
                                                     <DockPanel>
                                                         <TextBlock x:Name="chevron" Style="{StaticResource T.Icon}" FontSize="8.5" Text="&#xE70D;" Foreground="{DynamicResource B.TextFaint}"
@@ -97,7 +141,8 @@
                                     <DataTemplate DataType="{x:Type vm:ScrapItem}">
                                         <Grid x:Name="root" Margin="0,0,0,8">
                                             <Button x:Name="card" Style="{StaticResource Btn.Card}" Command="{Binding DataContext.OpenCommand, ElementName=Self}" CommandParameter="{Binding}"
-                                                    i:MenuBehavior.Source="{Binding}" ToolTip="{Binding FileName}" ToolTipService.InitialShowDelay="1000" HorizontalContentAlignment="Stretch">
+                                                    Focusable="False" i:MenuBehavior.Source="{Binding}" ToolTip="{Binding FileName}" ToolTipService.InitialShowDelay="1000"
+                                                    HorizontalContentAlignment="Stretch">
                                                 <StackPanel>
                                                     <!-- image -->
                                                     <Grid x:Name="image" Height="{Binding ThumbHeight}" i:Clip.CornerRadius="10" Background="{DynamicResource B.Placeholder}" Visibility="Collapsed">
@@ -108,6 +153,28 @@
                                                         <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxHeight="150" TextTrimming="CharacterEllipsis"
                                                                    FontFamily="{DynamicResource F.Editor}" FontSize="13" LineHeight="19" />
                                                     </Border>
+                                                    <!-- prompt snippet -->
+                                                    <StackPanel x:Name="prompt" Margin="12,9,12,0" Visibility="Collapsed">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,0,52,4"
+                                                                   Visibility="{Binding HasTitle, Converter={StaticResource BoolVis}}" />
+                                                        <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxHeight="126" TextTrimming="CharacterEllipsis"
+                                                                   FontFamily="{StaticResource F.Mono}" FontSize="12" LineHeight="18" />
+                                                        <ItemsControl ItemsSource="{Binding Variables}" Margin="0,6,0,0" Focusable="False"
+                                                                      Visibility="{Binding HasVariables, Converter={StaticResource BoolVis}}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border CornerRadius="5" Padding="5,1" Margin="0,0,4,4" Background="{DynamicResource B.Control}">
+                                                                        <TextBlock Text="{Binding}" FontFamily="{StaticResource F.Mono}" FontSize="11" Foreground="{DynamicResource B.Accent}" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
                                                     <!-- other files -->
                                                     <DockPanel x:Name="file" Margin="12,10,12,2" Visibility="Collapsed">
                                                         <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource B.Control}" Margin="0,0,10,0">
@@ -128,12 +195,30 @@
                                                     </DockPanel>
                                                 </StackPanel>
                                             </Button>
-                                            <Button x:Name="discard" Style="{StaticResource Btn.Bare}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"
-                                                    Visibility="Hidden" ToolTip="Discard" Command="{Binding DataContext.DiscardCommand, ElementName=Self}" CommandParameter="{Binding}">
-                                                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1">
-                                                    <TextBlock Style="{StaticResource T.Icon}" FontSize="8.5" Text="&#xE711;" />
-                                                </Border>
-                                            </Button>
+                                            <!-- on hover: put into the text box you were typing in, edit, discard -->
+                                            <StackPanel x:Name="actions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0" Visibility="Hidden">
+                                                <Button x:Name="insert" Style="{StaticResource CardAction}" Visibility="Collapsed"
+                                                        Command="{Binding DataContext.InsertCommand, ElementName=Self}" CommandParameter="{Binding}"
+                                                        ToolTip="Put it into the text box you were typing in, at the cursor">
+                                                    <Border Height="22" CornerRadius="11" Padding="8,0" Background="{DynamicResource B.Accent}">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Style="{StaticResource T.Icon}" FontSize="9.5" Text="&#xE8A5;" Foreground="{DynamicResource B.AccentText}" Margin="0,0,5,0" />
+                                                            <TextBlock Text="Insert" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentText}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Button>
+                                                <Button x:Name="edit" Style="{StaticResource CardAction}" Visibility="Collapsed" ToolTip="Edit"
+                                                        Command="{Binding DataContext.EditCommand, ElementName=Self}" CommandParameter="{Binding}">
+                                                    <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1">
+                                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="9.5" Text="&#xE70F;" />
+                                                    </Border>
+                                                </Button>
+                                                <Button Style="{StaticResource CardAction}" ToolTip="Discard" Command="{Binding DataContext.DiscardCommand, ElementName=Self}" CommandParameter="{Binding}">
+                                                    <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource B.Raised}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1">
+                                                        <TextBlock Style="{StaticResource T.Icon}" FontSize="8.5" Text="&#xE711;" />
+                                                    </Border>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsImage}" Value="True">
@@ -152,8 +237,23 @@
                                                 </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="caption" Property="Text" Value="{Binding FileName}" />
                                             </MultiDataTrigger>
+                                            <!-- a prompt snippet: its words in a mono font, how often it was used, click to copy -->
+                                            <DataTrigger Binding="{Binding IsPrompt}" Value="True">
+                                                <Setter TargetName="text" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="prompt" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="edit" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="caption" Property="Text" Value="{Binding UsesText}" />
+                                                <Setter TargetName="card" Property="ToolTip" Value="Click to copy · drag it into a text box · right-click for more" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsPrompt}" Value="True" />
+                                                    <Condition Binding="{Binding DataContext.CanInsert, ElementName=Self}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="insert" Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
                                             <Trigger SourceName="root" Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="discard" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="actions" Property="Visibility" Value="Visible" />
                                             </Trigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>
@@ -161,14 +261,20 @@
                             </ItemsControl>
                             <TextBlock Style="{StaticResource T.Muted}" Text="Nothing matches." Margin="2,4,0,0"
                                        Visibility="{Binding NoMatches, Converter={StaticResource BoolVis}}" />
-                            <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="4,2,4,8" Text="Drop scraps, files or text on a section to put them there."
-                                       Visibility="{Binding Count, Converter={StaticResource ZeroVis}}" />
+                            <TextBlock Style="{StaticResource T.Faint}" FontSize="11.5" TextWrapping="Wrap" Margin="4,2,4,8" Text="Drop things on a section to put them there."
+                                       Visibility="{Binding PileCount, Converter={StaticResource ZeroVis}}" />
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- empty -->
+                    <!-- empty: scraps -->
                     <Border Margin="12,4,12,14" CornerRadius="12" BorderThickness="1.5" BorderBrush="{DynamicResource B.BorderStrong}" VerticalAlignment="Top"
-                            Padding="18,24" Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}">
+                            Padding="18,24">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource AllTrueVis}">
+                                <Binding Path="IsEmpty" />
+                                <Binding Path="ShowsScraps" />
+                            </MultiBinding>
+                        </Border.Visibility>
                         <StackPanel>
                             <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource B.AccentSofter}" HorizontalAlignment="Center">
                                 <TextBlock Style="{StaticResource T.Icon}" FontSize="22" Text="&#xE7B8;" Foreground="{DynamicResource B.Accent}" />
@@ -178,6 +284,29 @@
                                        Text="Drop images, files or text here from anywhere: Explorer, your browser, other pages. Pull them out later onto entries, boards, storyboards and story lanes." />
                             <TextBlock Style="{StaticResource T.Faint}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"
                                        Text="Everything lives in the Vault's _Scrambles folder." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- empty: prompts -->
+                    <Border Margin="12,4,12,14" CornerRadius="12" BorderThickness="1.5" BorderBrush="{DynamicResource B.BorderStrong}" VerticalAlignment="Top"
+                            Padding="18,24">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource AllTrueVis}">
+                                <Binding Path="IsEmpty" />
+                                <Binding Path="ShowsPrompts" />
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource B.AccentSofter}" HorizontalAlignment="Center">
+                                <TextBlock Style="{StaticResource T.Icon}" FontSize="22" Text="&#xE945;" Foreground="{DynamicResource B.Accent}" />
+                            </Border>
+                            <TextBlock Text="Prompt snippets" Style="{StaticResource T.H3}" HorizontalAlignment="Center" Margin="0,14,0,6" />
+                            <TextBlock Style="{StaticResource T.Muted}" TextAlignment="Center" TextWrapping="Wrap"
+                                       Text="Keep the bits of prompts you reuse at hand: styles, lighting, quality tags, negatives. Write one above, paste one, or drop text here." />
+                            <TextBlock Style="{StaticResource T.Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="Click a snippet to copy it, drag it into any text box, or Insert it where you were typing." />
+                            <TextBlock Style="{StaticResource T.Faint}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Text="They live in the Vault's _Prompt Snippets folder." />
                         </StackPanel>
                     </Border>
                 </Grid>

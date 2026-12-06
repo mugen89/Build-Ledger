@@ -155,8 +155,9 @@
                             </Button>
                         </Border>
                         <Border Style="{StaticResource DropTarget}" i:ItemDrop.Command="{Binding ScramblesDropCommand}">
-                            <Button Style="{StaticResource Btn.Nav}" Command="{Binding ToggleScramblesCommand}" i:Btn.IsActive="{Binding IsScramblesOpen}"
-                                    ToolTip="Your scratch pile: drop anything in, pull it out anywhere (Ctrl+Shift+S)">
+                            <Button Style="{StaticResource Btn.Nav}" Command="{Binding ToggleScramblesCommand}" i:Btn.IsActive="{Binding IsScramblesActive}"
+                                    i:MenuBehavior.Source="{Binding ScramblesMenuSource}"
+                                    ToolTip="Your scratch piles: scraps and prompt snippets. Click to show or hide the drawer, right-click to open them as a page (Ctrl+Shift+S)">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource NavCount}" Text="{Binding Scrambles.Count}"
                                                Visibility="{Binding Scrambles.Count, Converter={StaticResource CountVis}}" />

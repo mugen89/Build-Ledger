@@ -5,33 +5,42 @@ using Dapper;
 namespace BuildLedger.Core;
 
 /// <summary>
-/// Scrambles: one global scratch pile (Vault\_Scrambles) for anything not sorted yet: images, files and
-/// text snippets (kept as .md files). Files dropped into the folder in Explorer are picked up by
-/// <see cref="RescanScraps"/>. Scraps can be pulled out into entries, project files, boards and storyboards.
+/// Scrambles: global scratch piles for anything not sorted yet. The scraps pile (Vault\_Scrambles) takes images,
+/// files and text snippets (kept as .md files); the prompts pile (Vault\_Prompt Snippets) keeps prompt snippets
+/// at hand, as text files. Files dropped into those folders in Explorer are picked up by <see cref="RescanScraps"/>.
+/// Scraps can be pulled out into entries, project files, boards and storyboards.
 /// </summary>
 public sealed partial class Ledger
 {
     const string ScrapInsert = """
-        INSERT INTO scraps (id, file_rel, discard_rel, kind, caption, color, width, height, size_bytes, sort_order, discarded_at, created_at, updated_at)
-        VALUES (@Id, @FileRel, @DiscardRel, @Kind, @Caption, @Color, @Width, @Height, @SizeBytes, @SortOrder, @DiscardedAt, @CreatedAt, @UpdatedAt)
+        INSERT INTO scraps (id, pile, file_rel, discard_rel, kind, caption, color, width, height, size_bytes, sort_order, uses, used_at, discarded_at, created_at, updated_at)
+        VALUES (@Id, @Pile, @FileRel, @DiscardRel, @Kind, @Caption, @Color, @Width, @Height, @SizeBytes, @SortOrder, @Uses, @UsedAt, @DiscardedAt, @CreatedAt, @UpdatedAt)
         """;
 
+    // Uses are only counted by MarkScrapUsed, so a copy of a scrap held by a view never writes back an old count.
     const string ScrapUpdate = """
-        UPDATE scraps SET file_rel=@FileRel, discard_rel=@DiscardRel, kind=@Kind, caption=@Caption, color=@Color, width=@Width,
+        UPDATE scraps SET pile=@Pile, file_rel=@FileRel, discard_rel=@DiscardRel, kind=@Kind, caption=@Caption, color=@Color, width=@Width,
             height=@Height, size_bytes=@SizeBytes, sort_order=@SortOrder, discarded_at=@DiscardedAt, updated_at=@UpdatedAt
         WHERE id=@Id
         """;
 
     public string ScramblesDir => Full(Vault.Scrambles);
+    public string PromptSnippetsDir => Full(Vault.PromptSnippets);
+
+    /// <summary>The folder a pile keeps its files in.</summary>
+    public string PileDir(string? pile) => ScrapPiles.Normalize(pile) == ScrapPiles.Prompts ? PromptSnippetsDir : ScramblesDir;
 
     public string ScrapPath(Scrap s) =>
-        s.DiscardRel != null ? Full(s.DiscardRel) : Path.Combine(ScramblesDir, Vault.Native(s.FileRel));
+        s.DiscardRel != null ? Full(s.DiscardRel) : Path.Combine(PileDir(s.Pile), Vault.Native(s.FileRel));
 
-    /// <summary>Active scraps, newest on top.</summary>
-    public IReadOnlyList<Scrap> GetScraps()
+    /// <summary>Active scraps of a pile (null = of every pile), newest on top.</summary>
+    public IReadOnlyList<Scrap> GetScraps(string? pile = null)
     {
         using var c = Open();
-        return c.Query<Scrap>("SELECT * FROM scraps WHERE discarded_at IS NULL ORDER BY sort_order DESC, created_at DESC").ToList();
+        return pile == null
+            ? c.Query<Scrap>("SELECT * FROM scraps WHERE discarded_at IS NULL ORDER BY sort_order DESC, created_at DESC").ToList()
+            : c.Query<Scrap>("SELECT * FROM scraps WHERE discarded_at IS NULL AND pile=@pile ORDER BY sort_order DESC, created_at DESC",
+                new { pile = ScrapPiles.Normalize(pile) }).ToList();
     }
 
     public Scrap? GetScrap(string? id)
@@ -41,23 +50,34 @@ public sealed partial class Ledger
         return c.QuerySingleOrDefault<Scrap>("SELECT * FROM scraps WHERE id=@id", new { id });
     }
 
-    public int CountScraps()
+    /// <summary>Active scraps of a pile (null = of every pile).</summary>
+    public int CountScraps(string? pile = null)
     {
         using var c = Open();
-        return (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM scraps WHERE discarded_at IS NULL");
+        return pile == null
+            ? (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM scraps WHERE discarded_at IS NULL")
+            : (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM scraps WHERE discarded_at IS NULL AND pile=@pile", new { pile = ScrapPiles.Normalize(pile) });
     }
 
     static int NextScrapOrder(Microsoft.Data.Sqlite.SqliteConnection c) =>
         (int)c.ExecuteScalar<long>("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM scraps");
 
-    /// <summary>Copies files (folders are expanded) into the Scrambles folder, or into one of its sections.</summary>
-    public IReadOnlyList<Scrap> AddScrapFiles(IEnumerable<string> sourcePaths, string section = "")
+    /// <summary>Whether a file can go into a pile: the prompts pile takes text files only (.md, .txt).</summary>
+    public static bool PileAccepts(string? pile, string path) =>
+        ScrapPiles.Normalize(pile) != ScrapPiles.Prompts || Scraps.IsTextFile(path);
+
+    /// <summary>
+    /// Copies files (folders are expanded) into a pile's folder, or into one of its sections. Files a pile does not
+    /// take (anything but text, for the prompts) are left out.
+    /// </summary>
+    public IReadOnlyList<Scrap> AddScrapFiles(IEnumerable<string> sourcePaths, string section = "", string pile = ScrapPiles.Scraps)
     {
-        var files = ExpandFiles(sourcePaths).ToList();
+        pile = ScrapPiles.Normalize(pile);
+        var files = ExpandFiles(sourcePaths).Where(f => PileAccepts(pile, f)).ToList();
         var added = new List<Scrap>();
         if (files.Count == 0) return added;
-        section = SectionName(section);
-        var dir = SectionDir(section);
+        section = SectionName(section, pile);
+        var dir = SectionDir(section, pile);
         Directory.CreateDirectory(dir);
         using (var c = Open())
         {
@@ -69,7 +89,7 @@ public sealed partial class Ledger
                     var name = Vault.UniqueFileName(dir, Vault.SafeName(Path.GetFileNameWithoutExtension(src), 120) + Path.GetExtension(src).ToLowerInvariant());
                     var dest = Path.Combine(dir, name);
                     File.Copy(src, dest);
-                    var s = NewScrap(Vault.JoinRel(section, name), dest, order++);
+                    var s = NewScrap(Vault.JoinRel(section, name), dest, order++, pile);
                     c.Execute(ScrapInsert, s);
                     added.Add(s);
                 }
@@ -83,11 +103,12 @@ public sealed partial class Ledger
         return added;
     }
 
-    Scrap NewScrap(string fileRel, string fullPath, int order)
+    Scrap NewScrap(string fileRel, string fullPath, int order, string pile)
     {
         var now = Now();
         var s = new Scrap
         {
+            Pile = ScrapPiles.Normalize(pile),
             FileRel = fileRel,
             Kind = AssetKinds.FromPath(fullPath),
             SizeBytes = new FileInfo(fullPath).Length,
@@ -106,29 +127,35 @@ public sealed partial class Ledger
         return s;
     }
 
-    /// <summary>Saves a text snippet as a Markdown file named after its first words (in a section, if given).</summary>
-    public Scrap AddScrapText(string text, string section = "")
+    /// <summary>
+    /// Saves a text snippet as a Markdown file named after its first words, or after <paramref name="name"/>
+    /// (in a section of the pile, if given).
+    /// </summary>
+    public Scrap AddScrapText(string text, string section = "", string pile = ScrapPiles.Scraps, string? name = null)
     {
+        pile = ScrapPiles.Normalize(pile);
         text = (text ?? "").Replace("\r\n", "\n").Trim();
-        section = SectionName(section);
-        var dir = SectionDir(section);
+        section = SectionName(section, pile);
+        var dir = SectionDir(section, pile);
         Directory.CreateDirectory(dir);
-        var name = Vault.UniqueFileName(dir, Vault.SafeName(TextScrapName(text), 60) + ".md");
-        var path = Path.Combine(dir, name);
+        var stem = string.IsNullOrWhiteSpace(name) ? TextScrapName(text) : name.Trim();
+        var fileName = Vault.UniqueFileName(dir, Vault.SafeName(stem, 60) + ".md");
+        var path = Path.Combine(dir, fileName);
         File.WriteAllText(path, text + "\n", Utf8NoBom);
         Scrap s;
         using (var c = Open())
         {
-            s = NewScrap(Vault.JoinRel(section, name), path, NextScrapOrder(c));
+            s = NewScrap(Vault.JoinRel(section, fileName), path, NextScrapOrder(c), pile);
             c.Execute(ScrapInsert, s);
         }
         Raise(ChangeKind.Scraps, s.Id);
         return s;
     }
 
-    static string TextScrapName(string text)
+    /// <summary>The file name (without extension) a text snippet gets from its first words.</summary>
+    public static string TextScrapName(string text)
     {
-        var firstLine = text.Split('\n', 2)[0].Trim().TrimStart('#', '-', '*', '>', ' ');
+        var firstLine = (text ?? "").Replace("\r\n", "\n").Trim().Split('\n', 2)[0].Trim().TrimStart('#', '-', '*', '>', ' ');
         var words = firstLine.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(7);
         var name = string.Join(' ', words);
         if (name.Length > 48) name = name[..48].TrimEnd();
@@ -169,6 +196,17 @@ public sealed partial class Ledger
         s.UpdatedAt = Now();
         using (var c = Open()) c.Execute(ScrapUpdate, s);
         Raise(ChangeKind.Scraps, s.Id);
+    }
+
+    /// <summary>
+    /// Counts a use of a snippet (copied, or put into a prompt) and returns the new count. Quiet: no change is
+    /// raised, so the piles do not reload under the pointer; views update the item they show.
+    /// </summary>
+    public int MarkScrapUsed(string id)
+    {
+        using var c = Open();
+        c.Execute("UPDATE scraps SET uses = uses + 1, used_at = @now WHERE id=@id", new { id, now = Now() });
+        return (int)c.ExecuteScalar<long>("SELECT COALESCE(MAX(uses), 0) FROM scraps WHERE id=@id", new { id });
     }
 
     /// <summary>New order, first id on top.</summary>
@@ -213,7 +251,7 @@ public sealed partial class Ledger
         if (s == null || !s.IsDiscarded) return s;
         if (s.DiscardRel != null)
         {
-            var target = Path.Combine(ScramblesDir, Vault.Native(s.FileRel));
+            var target = Path.Combine(PileDir(s.Pile), Vault.Native(s.FileRel));
             var dir = Path.GetDirectoryName(target)!;
             Directory.CreateDirectory(dir);
             var name = Vault.UniqueFileName(dir, Path.GetFileName(target));
@@ -255,14 +293,22 @@ public sealed partial class Ledger
     }
 
     /// <summary>
-    /// Registers files that were put into the Scrambles folder outside the app and forgets scraps whose
-    /// file was deleted there. Returns (added, removed).
+    /// Registers files that were put into a pile's folder outside the app and forgets scraps whose file was deleted
+    /// there (<paramref name="pile"/> null = both piles). The prompts pile only picks up text files.
     /// </summary>
-    public RescanResult RescanScraps()
+    public RescanResult RescanScraps(string? pile = null)
     {
-        var dir = ScramblesDir;
+        if (pile != null) return RescanPile(ScrapPiles.Normalize(pile));
+        var scraps = RescanPile(ScrapPiles.Scraps);
+        var prompts = RescanPile(ScrapPiles.Prompts);
+        return new RescanResult(scraps.Added + prompts.Added, scraps.Missing + prompts.Missing);
+    }
+
+    RescanResult RescanPile(string pile)
+    {
+        var dir = PileDir(pile);
         Directory.CreateDirectory(dir);
-        var scraps = GetScraps();
+        var scraps = GetScraps(pile);
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int removed = 0, added = 0;
         using (var c = Open())
@@ -277,7 +323,7 @@ public sealed partial class Ledger
             int order = NextScrapOrder(c);
             var fresh = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
                 .Select(Path.GetFullPath)
-                .Where(f => !known.Contains(f) && !IsJunkFile(f))
+                .Where(f => !known.Contains(f) && !IsJunkFile(f) && PileAccepts(pile, f))
                 .Where(f => !Vault.ToRel(dir, f).Split('/').Any(seg => seg.StartsWith('.')))
                 .OrderBy(File.GetLastWriteTimeUtc)
                 .ToList();
@@ -285,7 +331,7 @@ public sealed partial class Ledger
             {
                 try
                 {
-                    var s = NewScrap(Vault.ToRel(dir, f), f, order++);
+                    var s = NewScrap(Vault.ToRel(dir, f), f, order++, pile);
                     s.CreatedAt = s.UpdatedAt = new DateTimeOffset(File.GetLastWriteTimeUtc(f)).ToUnixTimeMilliseconds();
                     c.Execute(ScrapInsert, s);
                     added++;
@@ -318,9 +364,41 @@ public sealed partial class Ledger
         return asset;
     }
 
+    /// <summary>
+    /// Moves a text scrap to the other pile (scraps ↔ prompt snippets), into <paramref name="section"/> of that pile
+    /// or out of any section; it lands on top. Only text goes to the prompts: returns false for anything else.
+    /// </summary>
+    public bool MoveScrapToPile(string id, string pile, string section = "")
+    {
+        pile = ScrapPiles.Normalize(pile);
+        var s = GetScrap(id);
+        if (s == null || s.IsDiscarded || !PileAccepts(pile, s.FileRel)) return false;
+        if (s.Pile == pile)
+        {
+            MoveScrapToSection(id, section);
+            return true;
+        }
+        section = SectionName(section, pile);
+        var targetDir = SectionDir(section, pile);
+        Directory.CreateDirectory(targetDir);
+        var name = Vault.UniqueFileName(targetDir, s.FileName);
+        Vault.MoveFile(ScrapPath(s), Path.Combine(targetDir, name));
+        s.Pile = pile;
+        s.FileRel = Vault.JoinRel(section, name);
+        s.UpdatedAt = Now();
+        using (var c = Open())
+        {
+            s.SortOrder = NextScrapOrder(c);
+            c.Execute(ScrapUpdate, s);
+        }
+        Raise(ChangeKind.Scraps, id);
+        return true;
+    }
+
     // ------------------------------------------------------------------ sections
 
-    const string SectionOrderKey = "scramble_sections";
+    /// <summary>Where the order of a pile's sections is kept (the meta table).</summary>
+    static string SectionOrderKey(string pile) => pile == ScrapPiles.Prompts ? "prompt_sections" : "scramble_sections";
 
     /// <summary>The section a scrap is in: the first folder of its path ("" = not in a section).</summary>
     public static string ScrapSection(Scrap s)
@@ -329,21 +407,22 @@ public sealed partial class Ledger
         return i < 0 ? "" : s.FileRel[..i];
     }
 
-    /// <summary>The section's real folder name ("" when there is no such section).</summary>
-    string SectionName(string? section)
+    /// <summary>The section's real folder name ("" when the pile has no such section).</summary>
+    string SectionName(string? section, string pile)
     {
         if (string.IsNullOrWhiteSpace(section)) return "";
-        return GetScrapSections().FirstOrDefault(n => n.Equals(section.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "";
+        return GetScrapSections(pile).FirstOrDefault(n => n.Equals(section.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "";
     }
 
-    string SectionDir(string section) => section.Length == 0 ? ScramblesDir : Path.Combine(ScramblesDir, section);
+    string SectionDir(string section, string pile) => section.Length == 0 ? PileDir(pile) : Path.Combine(PileDir(pile), section);
 
     /// <summary>
-    /// The sections of the Scrambles: its folders, in the order they were put in (folders made in Explorer come last, by name).
+    /// The sections of a pile: its folders, in the order they were put in (folders made in Explorer come last, by name).
     /// </summary>
-    public IReadOnlyList<string> GetScrapSections()
+    public IReadOnlyList<string> GetScrapSections(string pile = ScrapPiles.Scraps)
     {
-        var dir = ScramblesDir;
+        pile = ScrapPiles.Normalize(pile);
+        var dir = PileDir(pile);
         if (!Directory.Exists(dir)) return [];
         var onDisk = Directory.EnumerateDirectories(dir)
             .Select(Path.GetFileName)
@@ -351,7 +430,7 @@ public sealed partial class Ledger
             .Select(n => n!)
             .ToList();
         var result = new List<string>();
-        foreach (var name in ReadSectionOrder())
+        foreach (var name in ReadSectionOrder(pile))
             if (onDisk.FirstOrDefault(d => d.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } real
                 && !result.Contains(real, StringComparer.OrdinalIgnoreCase))
                 result.Add(real);
@@ -359,16 +438,16 @@ public sealed partial class Ledger
         return result;
     }
 
-    List<string> ReadSectionOrder()
+    List<string> ReadSectionOrder(string pile)
     {
         using var c = Open();
-        return Json.ReadOrNew<List<string>>(c.ExecuteScalar<string?>("SELECT value FROM meta WHERE key=@key", new { key = SectionOrderKey }));
+        return Json.ReadOrNew<List<string>>(c.ExecuteScalar<string?>("SELECT value FROM meta WHERE key=@key", new { key = SectionOrderKey(pile) }));
     }
 
-    void WriteSectionOrder(IEnumerable<string> names)
+    void WriteSectionOrder(IEnumerable<string> names, string pile)
     {
         using var c = Open();
-        c.Execute("INSERT OR REPLACE INTO meta (key, value) VALUES (@key, @value)", new { key = SectionOrderKey, value = Json.Write(names.ToList()) });
+        c.Execute("INSERT OR REPLACE INTO meta (key, value) VALUES (@key, @value)", new { key = SectionOrderKey(pile), value = Json.Write(names.ToList()) });
     }
 
     static string CleanSectionName(string name)
@@ -377,39 +456,41 @@ public sealed partial class Ledger
         return safe.Length == 0 ? "Section" : safe;
     }
 
-    /// <summary>Makes a section (a folder of the Scrambles); returns its name (made unique).</summary>
-    public string AddScrapSection(string name)
+    /// <summary>Makes a section (a folder of the pile); returns its name (made unique).</summary>
+    public string AddScrapSection(string name, string pile = ScrapPiles.Scraps)
     {
-        var dir = ScramblesDir;
+        pile = ScrapPiles.Normalize(pile);
+        var dir = PileDir(pile);
         Directory.CreateDirectory(dir);
         var unique = Vault.UniqueDirectoryName(dir, CleanSectionName(name));
         Directory.CreateDirectory(Path.Combine(dir, unique));
-        var order = GetScrapSections().Where(n => !n.Equals(unique, StringComparison.OrdinalIgnoreCase)).ToList();
+        var order = GetScrapSections(pile).Where(n => !n.Equals(unique, StringComparison.OrdinalIgnoreCase)).ToList();
         order.Add(unique);
-        WriteSectionOrder(order);
+        WriteSectionOrder(order, pile);
         Raise(ChangeKind.Scraps);
         return unique;
     }
 
     /// <summary>Renames a section: its folder and the paths of the scraps in it (also those in Discards, for a restore).</summary>
-    public string RenameScrapSection(string name, string newName)
+    public string RenameScrapSection(string name, string newName, string pile = ScrapPiles.Scraps)
     {
-        name = SectionName(name);
+        pile = ScrapPiles.Normalize(pile);
+        name = SectionName(name, pile);
         if (name.Length == 0) throw new InvalidOperationException("That section does not exist.");
-        var dir = ScramblesDir;
+        var dir = PileDir(pile);
         var from = Path.Combine(dir, name);
         var unique = Vault.UniqueDirectoryName(dir, CleanSectionName(newName), allowSameAs: from);
         if (unique == name) return name;
-        var order = GetScrapSections().Select(n => n.Equals(name, StringComparison.OrdinalIgnoreCase) ? unique : n).ToList();
+        var order = GetScrapSections(pile).Select(n => n.Equals(name, StringComparison.OrdinalIgnoreCase) ? unique : n).ToList();
         Vault.MoveDirectory(from, Path.Combine(dir, unique));
         using (var c = Open())
         using (var tx = c.BeginTransaction())
         {
-            foreach (var s in c.Query<Scrap>("SELECT * FROM scraps", transaction: tx).Where(s => ScrapSection(s).Equals(name, StringComparison.OrdinalIgnoreCase)))
+            foreach (var s in c.Query<Scrap>("SELECT * FROM scraps WHERE pile=@pile", new { pile }, tx).Where(s => ScrapSection(s).Equals(name, StringComparison.OrdinalIgnoreCase)))
                 c.Execute("UPDATE scraps SET file_rel=@rel WHERE id=@id", new { rel = unique + s.FileRel[name.Length..], id = s.Id }, tx);
             tx.Commit();
         }
-        WriteSectionOrder(order);
+        WriteSectionOrder(order, pile);
         Raise(ChangeKind.Scraps);
         return unique;
     }
@@ -418,16 +499,17 @@ public sealed partial class Ledger
     /// Removes a section: what is in it stays in the pile, out of any section (files that were only put into the
     /// folder in Explorer move too). Returns how many scraps were in it.
     /// </summary>
-    public int DeleteScrapSection(string name)
+    public int DeleteScrapSection(string name, string pile = ScrapPiles.Scraps)
     {
-        name = SectionName(name);
+        pile = ScrapPiles.Normalize(pile);
+        name = SectionName(name, pile);
         if (name.Length == 0) return 0;
-        var dir = ScramblesDir;
+        var dir = PileDir(pile);
         var sectionDir = Path.Combine(dir, name);
         int moved = 0;
         using (var c = Open())
         {
-            foreach (var s in c.Query<Scrap>("SELECT * FROM scraps").Where(s => ScrapSection(s).Equals(name, StringComparison.OrdinalIgnoreCase)).ToList())
+            foreach (var s in c.Query<Scrap>("SELECT * FROM scraps WHERE pile=@pile", new { pile }).Where(s => ScrapSection(s).Equals(name, StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 if (s.IsDiscarded)
                 {
@@ -466,15 +548,16 @@ public sealed partial class Ledger
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Scrambles: could not remove the folder {name}: {ex.Message}"); }
         }
-        WriteSectionOrder(GetScrapSections().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
+        WriteSectionOrder(GetScrapSections(pile).Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)), pile);
         Raise(ChangeKind.Scraps);
         return moved;
     }
 
-    /// <summary>Moves a section up (negative) or down (positive) in the list.</summary>
-    public void MoveScrapSection(string name, int delta)
+    /// <summary>Moves a section up (negative) or down (positive) in the pile's list.</summary>
+    public void MoveScrapSection(string name, int delta, string pile = ScrapPiles.Scraps)
     {
-        var order = GetScrapSections().ToList();
+        pile = ScrapPiles.Normalize(pile);
+        var order = GetScrapSections(pile).ToList();
         int i = order.FindIndex(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (i < 0) return;
         int j = Math.Clamp(i + delta, 0, order.Count - 1);
@@ -482,18 +565,18 @@ public sealed partial class Ledger
         var item = order[i];
         order.RemoveAt(i);
         order.Insert(j, item);
-        WriteSectionOrder(order);
+        WriteSectionOrder(order, pile);
         Raise(ChangeKind.Scraps);
     }
 
-    /// <summary>Puts a scrap into a section ("" = out of any section): its file moves into that folder.</summary>
+    /// <summary>Puts a scrap into a section of its pile ("" = out of any section): its file moves into that folder.</summary>
     public void MoveScrapToSection(string id, string section)
     {
         var s = GetScrap(id);
         if (s == null || s.IsDiscarded) return;
-        section = SectionName(section);
+        section = SectionName(section, s.Pile);
         if (ScrapSection(s).Equals(section, StringComparison.OrdinalIgnoreCase)) return;
-        var targetDir = SectionDir(section);
+        var targetDir = SectionDir(section, s.Pile);
         Directory.CreateDirectory(targetDir);
         var name = Vault.UniqueFileName(targetDir, s.FileName);
         Vault.MoveFile(ScrapPath(s), Path.Combine(targetDir, name));

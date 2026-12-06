@@ -37,6 +37,8 @@ public partial class MainWindow : Window
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
+        // Prompt snippets can be put into the text box on the page that was typed in last.
+        SnippetTarget.Track(this, PageHost);
         Scaled.SizeChanged += (_, _) => UpdateDrawerMode();
         // Handled drags too: an inner target (a board, a lane, a storyboard panel) shows its own feedback,
         // so the page-wide overlay hides over it, and every drop resets the overlay.
@@ -252,6 +254,9 @@ public partial class MainWindow : Window
                 case Key.E: lb.EditCommand.Execute(null); break;
                 case Key.I: lb.ToggleInfoCommand.Execute(null); break;
                 case Key.D0 or Key.NumPad0 or Key.Z: lb.ToggleActualSizeCommand.Execute(null); break;
+                case Key.D1 or Key.NumPad1: lb.ZoomActualCommand.Execute(null); break;
+                case Key.OemPlus or Key.Add: lb.ZoomInCommand.Execute(null); break;
+                case Key.OemMinus or Key.Subtract: lb.ZoomOutCommand.Execute(null); break;
                 case Key.Delete: lb.DiscardCommand.Execute(null); break;
                 case Key.P: lb.PullOutCommand.Execute(null); break;
                 case Key.C when ctrl: lb.CopyCommand.Execute(null); break;
@@ -294,6 +299,10 @@ public partial class MainWindow : Window
             case Key.OemComma:
                 _vm.GoSettingsCommand.Execute(null);
                 break;
+            case Key.V when !IsTyping && _vm.CurrentPage is ScramblesPageViewModel scrambles:
+                // The Scrambles page takes pictures, files and text into the pile it shows.
+                scrambles.PasteCommand.Execute(null);
+                break;
             case Key.V when !IsTyping || (!Clipboard.ContainsText() && Shell.ClipboardHasImportable()):
                 if (_vm.DropHint == null || !Shell.ClipboardHasImportable()) return;
                 _ = _vm.PasteFilesAsync();
@@ -330,10 +339,11 @@ public partial class MainWindow : Window
     bool CanAcceptExternal(DragEventArgs e) =>
         !e.Data.GetDataPresent(DragReorder.Format) && _vm.DropHint != null && _vm.Editor == null && !AppServices.Dialogs.IsOpen && Shell.HasDroppableData(e.Data);
 
-    /// <summary>A scrap from the Scrambles let go over a page that takes files.</summary>
+    /// <summary>A scrap from the Scrambles let go over a page that takes files (prompt snippets are words, not files).</summary>
     ScrapItem? DraggedScrap(DragEventArgs e) =>
         _vm.DropHint != null && _vm.Editor == null && !AppServices.Dialogs.IsOpen && e.Data.GetDataPresent(DragReorder.Format)
-            ? e.Data.GetData(DragReorder.Format) as ScrapItem
+            && e.Data.GetData(DragReorder.Format) is ScrapItem { IsPrompt: false } scrap
+            ? scrap
             : null;
 
     void OnDragOver(object sender, DragEventArgs e)

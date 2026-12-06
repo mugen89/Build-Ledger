@@ -238,11 +238,13 @@ public sealed class BoardPlacement
     public bool Hidden { get; set; }
 }
 
-/// <summary>A file in the global Scrambles pile (Vault\_Scrambles).</summary>
+/// <summary>A file in one of the global Scrambles piles (Vault\_Scrambles, or Vault\_Prompt Snippets for prompts).</summary>
 public sealed class Scrap
 {
     public string Id { get; set; } = Ids.New();
-    /// <summary>Path relative to the Scrambles folder.</summary>
+    /// <summary>Which pile it is in (<see cref="ScrapPiles"/>).</summary>
+    public string Pile { get; set; } = ScrapPiles.Scraps;
+    /// <summary>Path relative to its pile's folder.</summary>
     public string FileRel { get; set; } = "";
     /// <summary>Vault-relative path inside _Discards while discarded.</summary>
     public string? DiscardRel { get; set; }
@@ -253,6 +255,9 @@ public sealed class Scrap
     public int Height { get; set; }
     public long SizeBytes { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>How often a prompt snippet was copied or put into a prompt.</summary>
+    public int Uses { get; set; }
+    public long? UsedAt { get; set; }
     public long? DiscardedAt { get; set; }
     public long CreatedAt { get; set; }
     public long UpdatedAt { get; set; }
@@ -262,6 +267,7 @@ public sealed class Scrap
     public bool IsImage => Kind == AssetKinds.Image;
     /// <summary>Text snippets are kept as .md / .txt files and shown as text.</summary>
     public bool IsText => Scraps.IsTextFile(FileRel);
+    public bool IsPrompt => Pile == ScrapPiles.Prompts;
     public Scrap Clone() => (Scrap)MemberwiseClone();
 }
 
@@ -272,6 +278,18 @@ public static class Scraps
         var ext = Path.GetExtension(path ?? "");
         return ext.Equals(".md", StringComparison.OrdinalIgnoreCase) || ext.Equals(".txt", StringComparison.OrdinalIgnoreCase);
     }
+}
+
+/// <summary>The piles of the Scrambles: one for ideas, pictures and files, one for prompt snippets.</summary>
+public static class ScrapPiles
+{
+    /// <summary>Ideas, pictures and files (Vault\_Scrambles).</summary>
+    public const string Scraps = "";
+    /// <summary>Prompt snippets (Vault\_Prompt Snippets): text only.</summary>
+    public const string Prompts = "prompts";
+
+    public static string Normalize(string? pile) =>
+        string.Equals(pile, Prompts, StringComparison.OrdinalIgnoreCase) ? Prompts : Scraps;
 }
 
 /// <summary>A column of the story outline: an act, chapter, route or branch.</summary>

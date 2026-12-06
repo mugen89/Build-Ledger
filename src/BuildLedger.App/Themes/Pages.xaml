@@ -222,6 +222,9 @@
     <DataTemplate DataType="{x:Type vm:DiscardsViewModel}">
         <v:DiscardsView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ScramblesPageViewModel}">
+        <v:ScramblesPageView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
         <v:SettingsView />
     </DataTemplate>

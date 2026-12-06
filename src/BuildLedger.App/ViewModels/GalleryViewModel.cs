@@ -932,7 +932,7 @@ public sealed partial class GalleryViewModel : ObservableObject
     {
         AssetItem a => a.Owner == this && a.Group.Any(x => !string.Equals(x.Asset.Folder, folder, StringComparison.OrdinalIgnoreCase)),
         FolderItem f => f.Owner == this && !Vault.IsInFolder(folder, f.Path) && !string.Equals(Ledger.ParentFolder(f.Path), folder, StringComparison.OrdinalIgnoreCase),
-        ScrapItem => true,
+        ScrapItem { IsPrompt: false } => true, // prompt snippets are words for text boxes, not files for a gallery
         _ => false,
     };
 
@@ -947,7 +947,7 @@ public sealed partial class GalleryViewModel : ObservableObject
             case FolderItem f when CanDropInto(folder, f):
                 MoveFolder(f.Path, folder);
                 break;
-            case ScrapItem s:
+            case ScrapItem { IsPrompt: false } s:
                 _ = s.Owner.PullIntoAsync(s, Owner, folder.Length > 0 ? folder : null, move: false);
                 break;
         }

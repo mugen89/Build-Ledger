@@ -207,6 +207,7 @@ static class DevTools
                 break;
             case "scrambles":
             {
+                main.Scrambles.Pile = ScrapPiles.Scraps;
                 main.IsScramblesOpen = true;
                 if (main.Scrambles.Items.Count == 0)
                 {
@@ -268,18 +269,41 @@ static class DevTools
             }
             case "scrambles-sections":
             {
+                main.Scrambles.Pile = ScrapPiles.Scraps;
                 main.IsScramblesOpen = true;
-                if (ledger.GetScrapSections().Count == 0)
-                {
-                    var poses = ledger.AddScrapSection("Poses");
-                    var ideas = ledger.AddScrapSection("Ideas");
-                    var images = ledger.GetRecentImages(3).Select(x => x.Path).Where(File.Exists).ToList();
-                    ledger.AddScrapFiles(images.Take(2), poses);
-                    ledger.AddScrapFiles(images.Skip(2));
-                    ledger.AddScrapText("What if the Hollow King was the first Ember Knight?", ideas);
-                    ledger.AddScrapText("Sera hums the lullaby her mother sang: the only time the flames go quiet.", ideas);
-                }
+                SeedScrapSections(ledger);
                 main.Scrambles.Reload();
+                break;
+            }
+            case "scrambles-prompts":
+            {
+                // The drawer on its prompts, sorted into sections, with names, {{variables}} and uses.
+                SeedPromptSnippets(ledger);
+                main.Scrambles.Pile = ScrapPiles.Prompts;
+                main.IsScramblesOpen = true;
+                main.Scrambles.Reload();
+                break;
+            }
+            case "scrambles-page":
+            {
+                // Both piles filled; the page itself comes from --page scrambles:prompts (or :scraps).
+                SeedScrapSections(ledger);
+                SeedPromptSnippets(ledger);
+                if (main.CurrentPage is not ScramblesPageViewModel) main.OpenScramblesPage(ScrapPiles.Prompts);
+                main.Scrambles.Reload();
+                break;
+            }
+            case "snippet-dialog":
+            {
+                SeedPromptSnippets(ledger);
+                main.Scrambles.Reload();
+                _ = main.Scrambles.WriteIn(ScrapPiles.Prompts);
+                await Settle(300);
+                if (AppServices.Dialogs.Current is SnippetDialog dialog)
+                {
+                    dialog.Text = "{{character}} standing in {{place}}, painterly concept art, broad brush strokes, warm rim light";
+                    dialog.Name = "Character in a place";
+                }
                 break;
             }
             case "animatic":
@@ -376,6 +400,18 @@ static class DevTools
                 main.Lightbox?.BeginRenameCommand.Execute(null);
                 break;
             }
+            case "lightbox-zoom":
+            {
+                // Zoomed past 100% (Ctrl+wheel does the same where the pointer is).
+                var (asset, path) = ledger.GetRecentImages(1).FirstOrDefault();
+                if (asset == null) break;
+                var item = new AssetItem(asset, path, null);
+                main.OpenLightbox([item], item);
+                await Settle(900);
+                main.Lightbox?.ZoomActualCommand.Execute(null);
+                main.Lightbox?.ZoomInCommand.Execute(null);
+                break;
+            }
             case "lightbox" or "editor":
             {
                 var (asset, path) = ledger.GetRecentImages(1).FirstOrDefault();
@@ -390,6 +426,40 @@ static class DevTools
             }
         }
         await Task.CompletedTask;
+    }
+
+    /// <summary>Demo scraps in two sections (once).</summary>
+    static void SeedScrapSections(Ledger ledger)
+    {
+        if (ledger.GetScrapSections().Count > 0) return;
+        var poses = ledger.AddScrapSection("Poses");
+        var ideas = ledger.AddScrapSection("Ideas");
+        var images = ledger.GetRecentImages(3).Select(x => x.Path).Where(File.Exists).ToList();
+        ledger.AddScrapFiles(images.Take(2), poses);
+        ledger.AddScrapFiles(images.Skip(2));
+        ledger.AddScrapText("What if the Hollow King was the first Ember Knight?", ideas);
+        ledger.AddScrapText("Sera hums the lullaby her mother sang: the only time the flames go quiet.", ideas);
+    }
+
+    /// <summary>Demo prompt snippets: sections, names, {{variables}} and uses (once).</summary>
+    static void SeedPromptSnippets(Ledger ledger)
+    {
+        if (ledger.CountScraps(ScrapPiles.Prompts) > 0) return;
+        var styles = ledger.AddScrapSection("Styles", ScrapPiles.Prompts);
+        var lighting = ledger.AddScrapSection("Lighting", ScrapPiles.Prompts);
+        var negatives = ledger.AddScrapSection("Negatives", ScrapPiles.Prompts);
+        void Add(string text, string section = "", string? name = null, int uses = 0)
+        {
+            var s = ledger.AddScrapText(text, section, ScrapPiles.Prompts, name);
+            for (int i = 0; i < uses; i++) ledger.MarkScrapUsed(s.Id);
+        }
+        Add("masterpiece, best quality, highly detailed, sharp focus", uses: 14);
+        Add("full body turnaround, front, side and back views, neutral A-pose, plain light grey background", name: "Turnaround sheet", uses: 6);
+        Add("loose ink linework, flat cel shading, muted earth palette, visible paper grain", styles, "Ink and cel", uses: 3);
+        Add("painterly concept art, broad brush strokes, atmospheric perspective, {{palette}} colour palette", styles, "Painterly concept", uses: 9);
+        Add("golden hour rim light, long soft shadows, warm bounce light from the ground", lighting, uses: 4);
+        Add("volumetric fog, cold moonlight through {{window}}, deep blue shadows, a single warm lantern", lighting, "Moonlit interior", uses: 1);
+        Add("blurry, lowres, extra fingers, deformed hands, watermark, signature, text, jpeg artifacts, oversaturated", negatives, "Standard negatives", uses: 21);
     }
 
     static NavRoute? Resolve(string page)
